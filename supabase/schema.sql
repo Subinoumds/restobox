@@ -1,0 +1,320 @@
+-- ============================================================
+-- GastroLog — Supabase Database Schema
+-- "Letterboxd des restos" — MVP V1
+-- ============================================================
+
+-- Enable UUID generation
+create extension if not exists "uuid-ossp";
+
+-- ============================================================
+-- 1. PROFILES (extends Supabase auth.users)
+-- ============================================================
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  pseudo text unique not null,
+  avatar_url text,
+  main_city text,
+  default_visibility text not null default 'public'
+    check (default_visibility in ('public', 'anonyme')),
+  is_admin boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+-- RLS
+alter table public.profiles enable row level security;
+
+create policy "Profiles are viewable by everyone"
+  on public.profiles for select using (true);
+
+create policy "Users can update their own profile"
+  on public.profiles for update using (auth.uid() = id);
+
+create policy "Users can insert their own profile"
+  on public.profiles for insert with check (auth.uid() = id);
+
+-- Auto-create profile on signup
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, pseudo, avatar_url)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data ->> 'pseudo', split_part(new.email, '@', 1)),
+    coalesce(new.raw_user_meta_data ->> 'avatar_url', null)
+  );
+  return new;
+end;
+$$;
+
+create or replace trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+
+-- ============================================================
+-- 2. RESTAURANTS
+-- ============================================================
+create table public.restaurants (
+  id uuid primary key default uuid_generate_v4(),
+  name text not null,
+  city text not null,
+  address text,
+  categories text[] default '{}',
+  photo_url text,
+  average_rating numeric(2,1) default 0,
+  validated_review_count integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- Prevent exact duplicates
+create unique index idx_restaurants_unique
+  on public.restaurants (lower(name), lower(city), lower(coalesce(address, '')));
+
+-- RLS
+alter table public.restaurants enable row level security;
+
+create policy "Restaurants are viewable by everyone"
+  on public.restaurants for select using (true);
+
+create policy "Authenticated users can create restaurants"
+  on public.restaurants for insert with check (auth.role() = 'authenticated');
+
+create policy "Admins can update restaurants"
+  on public.restaurants for update using (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = auth.uid() and profiles.is_admin = true
+    )
+  );
+
+
+-- ============================================================
+-- 3. VISITS (= avis / reviews)
+-- ============================================================
+create table public.visits (
+  id uuid primary key default uuid_generate_v4(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  restaurant_id uuid not null references public.restaurants(id) on delete cascade,
+  rating numeric(2,1) not null check (rating >= 0.5 and rating <= 5.0),
+  review_text text,
+  receipt_photo_url text not null,
+  food_photo_url text,
+  visibility text not null default 'public'
+    check (visibility in ('public', 'anonyme')),
+  status text not null default 'en_attente'
+    check (status in ('en_attente', 'valide', 'rejete')),
+  reject_reason text,
+  visited_at date default current_date,
+  created_at timestamptz not null default now()
+);
+
+-- RLS
+alter table public.visits enable row level security;
+
+-- Everyone can see validated public visits
+create policy "Public validated visits are viewable by everyone"
+  on public.visits for select using (
+    (status = 'valide' and visibility = 'public')
+    or (user_id = auth.uid())  -- users always see their own
+  );
+
+create policy "Admins can see all visits"
+  on public.visits for select using (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = auth.uid() and profiles.is_admin = true
+    )
+  );
+
+create policy "Authenticated users can create visits"
+  on public.visits for insert with check (
+    auth.uid() = user_id
+  );
+
+create policy "Admins can update visit status"
+  on public.visits for update using (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = auth.uid() and profiles.is_admin = true
+    )
+  );
+
+
+-- ============================================================
+-- 4. REWARDS (récompenses mensuelles)
+-- ============================================================
+create table public.rewards (
+  id uuid primary key default uuid_generate_v4(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  scope text not null, -- city name or 'national'
+  month text not null, -- format 'YYYY-MM'
+  status text not null default 'attribue'
+    check (status in ('attribue', 'en_cours', 'termine')),
+  created_at timestamptz not null default now(),
+  unique (scope, month) -- one winner per scope per month
+);
+
+-- RLS
+alter table public.rewards enable row level security;
+
+create policy "Rewards are viewable by everyone"
+  on public.rewards for select using (true);
+
+create policy "Admins can manage rewards"
+  on public.rewards for all using (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = auth.uid() and profiles.is_admin = true
+    )
+  );
+
+
+-- ============================================================
+-- 5. FUNCTIONS & TRIGGERS
+-- ============================================================
+
+-- Recalculate restaurant stats when a visit is validated
+create or replace function public.update_restaurant_stats()
+returns trigger
+language plpgsql
+security definer
+as $$
+begin
+  -- Only act when status changes to 'valide'
+  if new.status = 'valide' and (old.status is null or old.status != 'valide') then
+    update public.restaurants
+    set
+      average_rating = (
+        select round(avg(rating)::numeric, 1)
+        from public.visits
+        where restaurant_id = new.restaurant_id and status = 'valide'
+      ),
+      validated_review_count = (
+        select count(*)
+        from public.visits
+        where restaurant_id = new.restaurant_id and status = 'valide'
+      )
+    where id = new.restaurant_id;
+  end if;
+
+  -- Handle un-validation (if status moves away from 'valide')
+  if old.status = 'valide' and new.status != 'valide' then
+    update public.restaurants
+    set
+      average_rating = coalesce(
+        (select round(avg(rating)::numeric, 1)
+         from public.visits
+         where restaurant_id = new.restaurant_id and status = 'valide'),
+        0
+      ),
+      validated_review_count = (
+        select count(*)
+        from public.visits
+        where restaurant_id = new.restaurant_id and status = 'valide'
+      )
+    where id = new.restaurant_id;
+  end if;
+
+  return new;
+end;
+$$;
+
+create trigger on_visit_status_change
+  after update of status on public.visits
+  for each row execute function public.update_restaurant_stats();
+
+
+-- ============================================================
+-- 6. VIEWS (Classements)
+-- ============================================================
+
+-- Restaurant rankings by city (min 3 validated reviews)
+create or replace view public.v_restaurant_rankings as
+select
+  r.id,
+  r.name,
+  r.city,
+  r.address,
+  r.categories,
+  r.photo_url,
+  r.average_rating,
+  r.validated_review_count,
+  rank() over (partition by r.city order by r.average_rating desc, r.validated_review_count desc) as city_rank
+from public.restaurants r
+where r.validated_review_count >= 3;
+
+-- Monthly "biggest eaters" rankings
+create or replace view public.v_monthly_rankings as
+select
+  v.user_id,
+  p.pseudo,
+  p.avatar_url,
+  r.city,
+  to_char(v.visited_at, 'YYYY-MM') as month,
+  count(distinct v.restaurant_id) as distinct_restaurants,
+  rank() over (
+    partition by r.city, to_char(v.visited_at, 'YYYY-MM')
+    order by count(distinct v.restaurant_id) desc
+  ) as city_rank,
+  rank() over (
+    partition by to_char(v.visited_at, 'YYYY-MM')
+    order by count(distinct v.restaurant_id) desc
+  ) as national_rank
+from public.visits v
+join public.profiles p on p.id = v.user_id
+join public.restaurants r on r.id = v.restaurant_id
+where v.status = 'valide'
+group by v.user_id, p.pseudo, p.avatar_url, r.city, to_char(v.visited_at, 'YYYY-MM');
+
+-- Cumulative all-time rankings
+create or replace view public.v_cumulative_rankings as
+select
+  v.user_id,
+  p.pseudo,
+  p.avatar_url,
+  count(distinct v.restaurant_id) as total_distinct_restaurants,
+  count(distinct r.city) as total_cities,
+  round(avg(v.rating)::numeric, 1) as avg_rating_given,
+  rank() over (order by count(distinct v.restaurant_id) desc) as national_rank
+from public.visits v
+join public.profiles p on p.id = v.user_id
+join public.restaurants r on r.id = v.restaurant_id
+where v.status = 'valide'
+group by v.user_id, p.pseudo, p.avatar_url;
+
+-- Search function for restaurants (fuzzy matching)
+create or replace function public.search_restaurants(
+  search_query text,
+  filter_city text default null
+)
+returns setof public.restaurants
+language plpgsql
+security definer
+as $$
+begin
+  return query
+  select *
+  from public.restaurants
+  where
+    (name ilike '%' || search_query || '%'
+     or address ilike '%' || search_query || '%'
+     or search_query = any(categories))
+    and (filter_city is null or city ilike '%' || filter_city || '%')
+  order by
+    case when name ilike search_query || '%' then 0 else 1 end,
+    validated_review_count desc
+  limit 20;
+end;
+$$;
+
+
+-- ============================================================
+-- 7. STORAGE BUCKETS (run in Supabase dashboard)
+-- ============================================================
+-- Create these buckets in the Supabase dashboard:
+-- 1. "receipts" — private bucket for ticket photos (only moderators access)
+-- 2. "food-photos" — public bucket for food/dish photos
+-- 3. "avatars" — public bucket for user profile photos

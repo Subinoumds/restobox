@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, StyleSheet, FlatList, ActivityIndicator, Text } from 'react-native';
+import { View, StyleSheet, FlatList, ActivityIndicator, Text, TouchableOpacity } from 'react-native';
+import { router } from 'expo-router';
 import { Colors, Spacing, Fonts, FontSizes } from '../../constants/Colors';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -106,6 +107,13 @@ export default function DiaryScreen() {
           );
         }}
       />
+
+      <TouchableOpacity 
+        style={styles.fab}
+        onPress={() => router.push('/log-visit')}
+      >
+        <MaterialIcons name="add" size={32} color="#FFFFFF" />
+      </TouchableOpacity>
     </View>
   );
 }
@@ -185,5 +193,21 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.labelMd.fontSize,
     color: Colors.onSurfaceVariant,
     paddingHorizontal: Spacing.xs,
+  },
+  fab: {
+    position: 'absolute',
+    bottom: 30, // Above tab bar
+    right: Spacing.xl,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
   },
 });

@@ -1,66 +1,105 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
+import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../../constants/Colors';
 import { RankingRow } from '../../components/RankingRow';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
+import * as Location from 'expo-location';
 
 type RankingTab = 'restos' | 'mangeurs';
-type TimeTab = 'month' | 'alltime';
 type ScopeTab = 'city' | 'national';
 
 export default function RankingsScreen() {
+  const { profile } = useAuth();
   const [activeRankingTab, setActiveRankingTab] = useState<RankingTab>('restos');
-  const [activeTimeTab, setActiveTimeTab] = useState<TimeTab>('month');
   const [activeScopeTab, setActiveScopeTab] = useState<ScopeTab>('city');
-  const currentCity = 'Paris'; // Hardcoded for MVP
+  const [currentCity, setCurrentCity] = useState<string>(profile?.main_city || 'Paris');
+
+  // Detect city from location or profile
+  useEffect(() => {
+    (async () => {
+      if (profile?.main_city) {
+        setCurrentCity(profile.main_city);
+        return;
+      }
+      try {
+        let { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          let location = await Location.getCurrentPositionAsync({});
+          let geocode = await Location.reverseGeocodeAsync({
+            latitude: location.coords.latitude,
+            longitude: location.coords.longitude,
+          });
+          if (geocode?.[0]?.city) {
+            setCurrentCity(geocode[0].city);
+          }
+        }
+      } catch (e) {
+        console.error('Ranking location error:', e);
+      }
+    })();
+  }, [profile?.main_city]);
 
   // Query: Restos Rankings
   const { data: restosRanking, isLoading: loadingRestos, refetch: refetchRestos } = useQuery({
-    queryKey: ['rankings', 'restos', currentCity],
+    queryKey: ['rankings', 'restos', activeScopeTab, currentCity],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('v_restaurant_rankings')
-        .select('*')
-        .eq('city', currentCity)
-        .order('city_rank', { ascending: true });
-      if (error) throw error;
-      return data;
+      if (activeScopeTab === 'city') {
+        const { data, error } = await supabase
+          .from('v_restaurant_rankings')
+          .select('*')
+          .eq('city', currentCity)
+          .order('city_rank', { ascending: true });
+        if (error) throw error;
+        return data;
+      } else {
+        // National: all cities
+        const { data, error } = await supabase
+          .from('v_restaurant_rankings')
+          .select('*')
+          .order('city_rank', { ascending: true })
+          .limit(50);
+        if (error) throw error;
+        return data;
+      }
     },
     enabled: activeRankingTab === 'restos',
   });
 
-  // Query: Mangeurs Rankings (Monthly vs All-time, City vs National)
+  // Query: Mangeurs Rankings
   const { data: mangeursRanking, isLoading: loadingMangeurs, refetch: refetchMangeurs } = useQuery({
-    queryKey: ['rankings', 'mangeurs', activeTimeTab, activeScopeTab, currentCity],
+    queryKey: ['rankings', 'mangeurs', activeScopeTab, currentCity],
     queryFn: async () => {
-      let query;
-      if (activeTimeTab === 'month') {
-        const currentMonth = new Date().toISOString().substring(0, 7); // YYYY-MM
-        query = supabase.from('v_monthly_rankings').select('*').eq('month', currentMonth);
-        
-        if (activeScopeTab === 'city') {
-          query = query.eq('city', currentCity).order('city_rank', { ascending: true });
-        } else {
-          query = query.order('national_rank', { ascending: true });
-        }
+      if (activeScopeTab === 'city') {
+        const currentMonth = new Date().toISOString().substring(0, 7);
+        const { data, error } = await supabase
+          .from('v_monthly_rankings')
+          .select('*')
+          .eq('month', currentMonth)
+          .eq('city', currentCity)
+          .order('city_rank', { ascending: true });
+        if (error) throw error;
+        return data;
       } else {
-        // all-time
-        query = supabase.from('v_cumulative_rankings').select('*');
-        // Note: The v_cumulative_rankings view in schema currently only has national_rank
-        // For MVP, we'll just show the national all-time ranking
-        query = query.order('national_rank', { ascending: true });
+        // National all-time
+        const { data, error } = await supabase
+          .from('v_cumulative_rankings')
+          .select('*')
+          .order('national_rank', { ascending: true })
+          .limit(50);
+        if (error) throw error;
+        return data;
       }
-      
-      const { data, error } = await query;
-      if (error) throw error;
-      return data;
     },
     enabled: activeRankingTab === 'mangeurs',
   });
 
   const isLoading = activeRankingTab === 'restos' ? loadingRestos : loadingMangeurs;
   const refetch = activeRankingTab === 'restos' ? refetchRestos : refetchMangeurs;
+  const currentData = activeRankingTab === 'restos' ? restosRanking : mangeursRanking;
+  const isEmpty = !isLoading && (!currentData || currentData.length === 0);
 
   return (
     <ScrollView 
@@ -68,88 +107,90 @@ export default function RankingsScreen() {
       contentContainerStyle={styles.scrollContent}
       refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} colors={[Colors.primary]} />}
     >
-      <View style={styles.header}>
-        {/* Primary Tabs */}
-        <View style={styles.tabContainer}>
-          <View style={styles.tabSegmentedControl}>
-            <TouchableOpacity 
-              style={[styles.tab, activeRankingTab === 'restos' && styles.activeTab]}
-              onPress={() => setActiveRankingTab('restos')}
-            >
-              <Text style={[styles.tabText, activeRankingTab === 'restos' && styles.activeTabText]}>Restos</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.tab, activeRankingTab === 'mangeurs' && styles.activeTab]}
-              onPress={() => setActiveRankingTab('mangeurs')}
-            >
-              <Text style={[styles.tabText, activeRankingTab === 'mangeurs' && styles.activeTabText]}>Mangeurs</Text>
-            </TouchableOpacity>
-          </View>
+      {/* Tabs: Restos / Mangeurs */}
+      <View style={styles.tabContainer}>
+        <View style={styles.tabSegmentedControl}>
+          <TouchableOpacity 
+            style={[styles.tab, activeRankingTab === 'restos' && styles.activeTab]}
+            onPress={() => setActiveRankingTab('restos')}
+          >
+            <MaterialIcons name="restaurant" size={16} color={activeRankingTab === 'restos' ? Colors.primary : Colors.onSurfaceVariant} />
+            <Text style={[styles.tabText, activeRankingTab === 'restos' && styles.activeTabText]}>Restos</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[styles.tab, activeRankingTab === 'mangeurs' && styles.activeTab]}
+            onPress={() => setActiveRankingTab('mangeurs')}
+          >
+            <MaterialIcons name="people" size={16} color={activeRankingTab === 'mangeurs' ? Colors.primary : Colors.onSurfaceVariant} />
+            <Text style={[styles.tabText, activeRankingTab === 'mangeurs' && styles.activeTabText]}>Mangeurs</Text>
+          </TouchableOpacity>
         </View>
-
-        {/* Secondary Filters (only for Mangeurs) */}
-        {activeRankingTab === 'mangeurs' && (
-          <View style={styles.filtersContainer}>
-            <View style={styles.filterGroup}>
-              <TouchableOpacity 
-                style={[styles.filterChip, activeTimeTab === 'month' && styles.activeFilterChip]}
-                onPress={() => setActiveTimeTab('month')}
-              >
-                <Text style={[styles.filterText, activeTimeTab === 'month' && styles.activeFilterText]}>Ce mois</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={[styles.filterChip, activeTimeTab === 'alltime' && styles.activeFilterChip]}
-                onPress={() => setActiveTimeTab('alltime')}
-              >
-                <Text style={[styles.filterText, activeTimeTab === 'alltime' && styles.activeFilterText]}>All-time</Text>
-              </TouchableOpacity>
-            </View>
-            
-            <View style={styles.filterGroup}>
-              <TouchableOpacity 
-                style={[styles.filterChip, activeScopeTab === 'city' && styles.activeFilterChip]}
-                onPress={() => setActiveScopeTab('city')}
-              >
-                <Text style={[styles.filterText, activeScopeTab === 'city' && styles.activeFilterText]}>{currentCity}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={[styles.filterChip, activeScopeTab === 'national' && styles.activeFilterChip]}
-                onPress={() => setActiveScopeTab('national')}
-              >
-                <Text style={[styles.filterText, activeScopeTab === 'national' && styles.activeFilterText]}>National</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
       </View>
 
-      {/* Ranking List */}
+      {/* Scope: Ville / National */}
+      <View style={styles.scopeContainer}>
+        <TouchableOpacity
+          style={[styles.scopeChip, activeScopeTab === 'city' && styles.scopeChipActive]}
+          onPress={() => setActiveScopeTab('city')}
+        >
+          <MaterialIcons name="location-city" size={14} color={activeScopeTab === 'city' ? Colors.onPrimary : Colors.onSurfaceVariant} />
+          <Text style={[styles.scopeText, activeScopeTab === 'city' && styles.scopeTextActive]}>{currentCity}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.scopeChip, activeScopeTab === 'national' && styles.scopeChipActive]}
+          onPress={() => setActiveScopeTab('national')}
+        >
+          <MaterialIcons name="public" size={14} color={activeScopeTab === 'national' ? Colors.onPrimary : Colors.onSurfaceVariant} />
+          <Text style={[styles.scopeText, activeScopeTab === 'national' && styles.scopeTextActive]}>National</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Content */}
       <View style={styles.listContainer}>
         {isLoading ? (
-          <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: Spacing.xl }} />
+          <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: Spacing.xl * 2 }} />
+        ) : isEmpty ? (
+          <View style={styles.emptyState}>
+            <MaterialIcons 
+              name={activeRankingTab === 'restos' ? 'restaurant' : 'emoji-people'} 
+              size={56} 
+              color={Colors.onSurfaceVariant} 
+            />
+            <Text style={styles.emptyTitle}>
+              {activeRankingTab === 'restos' 
+                ? 'Aucun restaurant classé' 
+                : 'Pas de mangeurs pour le moment'}
+            </Text>
+            <Text style={styles.emptySubtext}>
+              {activeScopeTab === 'city'
+                ? `Aucune donnée disponible à ${currentCity}. Les restaurants ont besoin d'au moins 3 avis validés pour apparaître.`
+                : 'Le classement national est encore vide. Soyez les premiers à noter vos restaurants favoris !'}
+            </Text>
+          </View>
         ) : activeRankingTab === 'restos' ? (
-          restosRanking?.map((item: any) => (
+          restosRanking?.map((item: any, index: number) => (
             <RankingRow
               key={item.id}
-              rank={item.city_rank}
+              rank={index + 1}
               restaurantName={item.name}
               score={Number(item.average_rating).toFixed(1)}
-              subtext={`${item.validated_review_count} avis • ${item.categories?.[0] || 'Restaurant'}`}
+              subtext={`${item.validated_review_count} avis • ${item.city}`}
             />
           ))
         ) : (
           mangeursRanking?.map((item: any, index: number) => {
-            const rank = activeTimeTab === 'month' && activeScopeTab === 'city' ? item.city_rank : item.national_rank;
-            const score = activeTimeTab === 'alltime' ? item.total_distinct_restaurants : item.distinct_restaurants;
+            const score = activeScopeTab === 'national' 
+              ? item.total_distinct_restaurants 
+              : item.distinct_restaurants;
             
             return (
               <RankingRow
-                key={item.user_id + index}
-                rank={rank}
+                key={(item.user_id || index) + '-' + index}
+                rank={index + 1}
                 userName={item.pseudo}
                 avatarUrl={item.avatar_url}
                 score={score}
-                subtext={`Restos uniques validés`}
+                subtext="Restos uniques validés"
               />
             );
           })
@@ -166,18 +207,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceCream,
   },
   scrollContent: {
-    paddingTop: 0,
+    paddingTop: 100,
     paddingBottom: 100,
-  },
-  header: {
-    // header styles
   },
   tabContainer: {
     paddingHorizontal: Spacing.containerMargin,
-    paddingVertical: Spacing.md,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    marginBottom: Spacing.md,
   },
   tabSegmentedControl: {
     flexDirection: 'row',
@@ -187,17 +222,16 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    paddingVertical: 8,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
     borderRadius: BorderRadius.full,
   },
   activeTab: {
     backgroundColor: Colors.surfaceContainerLowest,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+    ...Shadows.card,
   },
   tabText: {
     fontFamily: Fonts.bodySemiBold,
@@ -207,39 +241,56 @@ const styles = StyleSheet.create({
   activeTabText: {
     color: Colors.primary,
   },
-  filtersContainer: {
+  scopeContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     paddingHorizontal: Spacing.containerMargin,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    gap: Spacing.sm,
+    marginBottom: Spacing.lg,
   },
-  filterGroup: {
+  scopeChip: {
     flexDirection: 'row',
-    backgroundColor: Colors.surfaceContainer,
-    borderRadius: BorderRadius.full,
-    padding: 2,
-  },
-  filterChip: {
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: BorderRadius.full,
-  },
-  activeFilterChip: {
     backgroundColor: Colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
-  filterText: {
-    fontFamily: Fonts.body,
+  scopeChipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  scopeText: {
+    fontFamily: Fonts.bodySemiBold,
     fontSize: FontSizes.labelMd.fontSize,
     color: Colors.onSurfaceVariant,
   },
-  activeFilterText: {
-    fontFamily: Fonts.bodySemiBold,
-    color: Colors.primary,
+  scopeTextActive: {
+    color: Colors.onPrimary,
   },
   listContainer: {
-    flex: 1,
+    paddingHorizontal: Spacing.containerMargin,
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: Spacing.xl * 3,
+    paddingHorizontal: Spacing.xl,
+  },
+  emptyTitle: {
+    fontFamily: Fonts.heading,
+    fontSize: FontSizes.titleLg.fontSize,
+    color: Colors.onSurface,
+    marginTop: Spacing.lg,
+    textAlign: 'center',
+  },
+  emptySubtext: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.bodyMd.fontSize,
+    color: Colors.onSurfaceVariant,
+    marginTop: Spacing.sm,
+    textAlign: 'center',
+    lineHeight: 22,
   },
 });

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Switch, Alert, Platform, Modal, SafeAreaView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Alert, Platform, Modal, SafeAreaView } from 'react-native';
 import { Image } from 'expo-image';
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -12,24 +12,31 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 
 export default function LogVisitScreen() {
-  const { restaurantId } = useLocalSearchParams();
+  const params = useLocalSearchParams();
+  const restaurantId = params.restaurantId as string;
+  const restaurantName = params.restaurantName as string;
+  const googlePlaceId = params.googlePlaceId as string;
+
   const { profile, user } = useAuth();
   
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
   const [receiptPhoto, setReceiptPhoto] = useState<string | null>(null);
-  const [foodPhoto, setFoodPhoto] = useState<string | null>(null);
-  const [isAnonymous, setIsAnonymous] = useState(profile?.default_visibility === 'anonyme');
+  const [foodPhotos, setFoodPhotos] = useState<string[]>([]);
+  const [visibility, setVisibility] = useState<'public' | 'anonyme'>(profile?.default_visibility === 'anonyme' ? 'anonyme' : 'public');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [selectedRestaurant, setSelectedRestaurant] = useState<{ id: string, name: string } | null>(null);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
 
-  // If a restaurantId is passed via params, we should ideally fetch its name. 
-  // For simplicity, we just use the selected state if available.
+  // Pre-fill from params if navigating from a restaurant page
+  useEffect(() => {
+    if (restaurantId && restaurantName) {
+      setSelectedRestaurant({ id: restaurantId, name: restaurantName });
+    }
+  }, [restaurantId, restaurantName]);
 
-  const pickImage = async (setImage: (uri: string) => void) => {
-    // Request permissions
+  const pickReceiptImage = async () => {
     if (Platform.OS !== 'web') {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
@@ -45,8 +52,40 @@ export default function LogVisitScreen() {
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
-      setImage(result.assets[0].uri);
+      setReceiptPhoto(result.assets[0].uri);
     }
+  };
+
+  const pickFoodImages = async () => {
+    if (Platform.OS !== 'web') {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission requise', 'Nous avons besoin d\'accéder à vos photos.');
+        return;
+      }
+    }
+
+    const remainingSlots = 5 - foodPhotos.length;
+    if (remainingSlots <= 0) {
+      Alert.alert('Limite atteinte', 'Vous pouvez ajouter maximum 5 photos.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsMultipleSelection: true,
+      selectionLimit: remainingSlots,
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets) {
+      const newUris = result.assets.map(a => a.uri);
+      setFoodPhotos(prev => [...prev, ...newUris].slice(0, 5));
+    }
+  };
+
+  const removeFoodPhoto = (index: number) => {
+    setFoodPhotos(prev => prev.filter((_, i) => i !== index));
   };
 
   const uploadPhoto = async (uri: string, bucket: string): Promise<string | null> => {
@@ -54,7 +93,7 @@ export default function LogVisitScreen() {
     
     try {
       const ext = uri.substring(uri.lastIndexOf('.') + 1) || 'jpg';
-      const fileName = `${user.id}/${Date.now()}.${ext}`;
+      const fileName = `${user.id}/${Date.now()}_${Math.random().toString(36).substring(7)}.${ext}`;
       
       const response = await fetch(uri);
       const blob = await response.blob();
@@ -73,24 +112,21 @@ export default function LogVisitScreen() {
 
   const handlePlaceSelect = async (data: any, details: any = null) => {
     if (!details) return;
-    
     setIsSearchModalVisible(false);
     
     try {
-      // 1. Check if restaurant already exists in Supabase by name and city (or we could use a place_id column in a real app)
+      const placeId = details.place_id;
       const city = details.address_components?.find((c: any) => c.types.includes('locality'))?.long_name || '';
       
       const { data: existingResto } = await supabase
         .from('restaurants')
         .select('id')
-        .eq('name', details.name)
-        .eq('city', city)
+        .eq('google_place_id', placeId)
         .maybeSingle();
 
       if (existingResto) {
         setSelectedRestaurant({ id: existingResto.id, name: details.name });
       } else {
-        // 2. Insert new restaurant
         let photoUrl = null;
         if (details.photos && details.photos.length > 0) {
           photoUrl = `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${details.photos[0].photo_reference}&key=${process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY}`;
@@ -100,8 +136,7 @@ export default function LogVisitScreen() {
           name: details.name,
           address: details.formatted_address,
           city: city,
-          lat: details.geometry?.location?.lat,
-          lng: details.geometry?.location?.lng,
+          google_place_id: placeId,
           price_level: details.price_level || 2,
           photo_url: photoUrl
         }).select('id').single();
@@ -116,7 +151,7 @@ export default function LogVisitScreen() {
   };
 
   const handleSubmit = async () => {
-    if (!selectedRestaurant && !restaurantId) {
+    if (!selectedRestaurant) {
       Alert.alert('Erreur', 'Veuillez sélectionner un restaurant.');
       return;
     }
@@ -136,23 +171,23 @@ export default function LogVisitScreen() {
     setIsSubmitting(true);
     
     try {
-      // 1. Upload photos (mocked for now)
       const receiptUrl = await uploadPhoto(receiptPhoto, 'receipts');
-      let foodUrl = null;
-      if (foodPhoto) {
-        foodUrl = await uploadPhoto(foodPhoto, 'food-photos');
+      
+      let uploadedFoodUrls: string[] = [];
+      for (const uri of foodPhotos) {
+        const url = await uploadPhoto(uri, 'food-photos');
+        if (url) uploadedFoodUrls.push(url);
       }
 
-      // 2. Insert visit
-      const finalRestoId = selectedRestaurant?.id || restaurantId;
       const { error } = await supabase.from('visits').insert({
         user_id: user.id,
-        restaurant_id: finalRestoId,
+        restaurant_id: selectedRestaurant.id,
         rating,
         review_text: review || null,
         receipt_photo_url: receiptUrl,
-        food_photo_url: foodUrl,
-        visibility: isAnonymous ? 'anonyme' : 'public',
+        food_photo_url: uploadedFoodUrls.length > 0 ? uploadedFoodUrls[0] : null,
+        food_photos: uploadedFoodUrls, // Array column
+        visibility: visibility,
         status: 'en_attente'
       });
       
@@ -197,7 +232,7 @@ export default function LogVisitScreen() {
               rating={rating} 
               interactive 
               onRatingChange={setRating} 
-              size={40} 
+              size={48} 
             />
             {rating > 0 && <Text style={styles.ratingNumber}>{rating}</Text>}
           </View>
@@ -209,6 +244,7 @@ export default function LogVisitScreen() {
           <TextInput
             style={styles.textInput}
             placeholder="Qu'avez-vous pensé de l'expérience ?"
+            placeholderTextColor={Colors.onSurfaceVariant}
             multiline
             numberOfLines={4}
             value={review}
@@ -220,63 +256,86 @@ export default function LogVisitScreen() {
         {/* Photos Upload */}
         <View style={styles.section}>
           <Text style={styles.label}>Photos</Text>
-          <View style={styles.photosRow}>
+          
+          {/* Receipt Photo */}
+          <View style={styles.photoUploadCol}>
+            <Text style={styles.photoLabel}>Ticket de caisse *</Text>
+            <TouchableOpacity 
+              style={[styles.photoUploadBox, receiptPhoto && styles.photoUploadBoxActive]} 
+              onPress={pickReceiptImage}
+            >
+              {receiptPhoto ? (
+                <Image source={{ uri: receiptPhoto }} style={styles.uploadedPhoto} />
+              ) : (
+                <>
+                  <MaterialIcons name="receipt" size={32} color={Colors.outline} />
+                  <Text style={styles.uploadText}>Ajouter le ticket</Text>
+                </>
+              )}
+            </TouchableOpacity>
+            <Text style={styles.photoHint}>Non public, utilisé uniquement par les modérateurs.</Text>
+          </View>
+
+          {/* Food Photos */}
+          <View style={[styles.photoUploadCol, { marginTop: Spacing.lg }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+              <Text style={styles.photoLabel}>Plats (jusqu'à 5)</Text>
+              <Text style={styles.photoCounter}>{foodPhotos.length}/5</Text>
+            </View>
             
-            {/* Receipt Photo (Mandatory) */}
-            <View style={styles.photoUploadCol}>
-              <Text style={styles.photoLabel}>Ticket de caisse *</Text>
-              <TouchableOpacity 
-                style={[styles.photoUploadBox, receiptPhoto && styles.photoUploadBoxActive]} 
-                onPress={() => pickImage(setReceiptPhoto)}
-              >
-                {receiptPhoto ? (
-                  <Image source={{ uri: receiptPhoto }} style={styles.uploadedPhoto} />
-                ) : (
-                  <>
-                    <MaterialIcons name="receipt" size={32} color={Colors.outline} />
-                    <Text style={styles.uploadText}>Ajouter</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-              <Text style={styles.photoHint}>Non public, vérif. modérateur</Text>
-            </View>
-
-            {/* Food Photo (Optional) */}
-            <View style={styles.photoUploadCol}>
-              <Text style={styles.photoLabel}>Plat (Optionnel)</Text>
-              <TouchableOpacity 
-                style={[styles.photoUploadBox, foodPhoto && styles.photoUploadBoxActive]} 
-                onPress={() => pickImage(setFoodPhoto)}
-              >
-                {foodPhoto ? (
-                  <Image source={{ uri: foodPhoto }} style={styles.uploadedPhoto} />
-                ) : (
-                  <>
-                    <MaterialIcons name="add-a-photo" size={32} color={Colors.outline} />
-                    <Text style={styles.uploadText}>Ajouter</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-              <Text style={styles.photoHint}>Visible sur la fiche resto</Text>
-            </View>
-
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: Spacing.sm }}>
+              {foodPhotos.map((uri, index) => (
+                <View key={index} style={styles.foodPhotoWrapper}>
+                  <Image source={{ uri }} style={styles.foodPhoto} />
+                  {index === 0 && (
+                    <View style={styles.coverBadge}>
+                      <Text style={styles.coverBadgeText}>À la une</Text>
+                    </View>
+                  )}
+                  <TouchableOpacity style={styles.removePhotoBtn} onPress={() => removeFoodPhoto(index)}>
+                    <MaterialIcons name="close" size={16} color="#FFF" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              
+              {foodPhotos.length < 5 && (
+                <TouchableOpacity style={styles.addFoodBtn} onPress={pickFoodImages}>
+                  <MaterialIcons name="add-a-photo" size={24} color={Colors.outline} />
+                  <Text style={styles.addFoodText}>Ajouter</Text>
+                </TouchableOpacity>
+              )}
+            </ScrollView>
+            
+            <Text style={styles.photoHint}>
+              La 1ère photo sera affichée publiquement avec votre avis. Les autres seront uniquement dans votre journal privé.
+            </Text>
           </View>
         </View>
 
         {/* Visibility */}
-        <View style={[styles.section, styles.visibilitySection]}>
-          <View style={styles.visibilityTextContainer}>
-            <Text style={styles.label}>Avis anonyme</Text>
-            <Text style={styles.visibilityHint}>
-              Votre note comptera, mais votre nom et avis texte ne seront pas publics.
-            </Text>
+        <View style={styles.section}>
+          <Text style={styles.label}>Affichage de l'avis</Text>
+          <Text style={styles.visibilityDescription}>
+            Voulez-vous afficher cet avis publiquement ou le garder pour votre journal personnel ? (Votre note comptera toujours dans la moyenne du restaurant).
+          </Text>
+          
+          <View style={styles.visibilityOptions}>
+            <TouchableOpacity 
+              style={[styles.visibilityBtn, visibility === 'public' && styles.visibilityBtnActive]}
+              onPress={() => setVisibility('public')}
+            >
+              <MaterialIcons name="public" size={24} color={visibility === 'public' ? Colors.onPrimary : Colors.onSurfaceVariant} />
+              <Text style={[styles.visibilityBtnText, visibility === 'public' && styles.visibilityBtnTextActive]}>Public</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={[styles.visibilityBtn, visibility === 'anonyme' && styles.visibilityBtnActive]}
+              onPress={() => setVisibility('anonyme')}
+            >
+              <MaterialIcons name="lock-outline" size={24} color={visibility === 'anonyme' ? Colors.onPrimary : Colors.onSurfaceVariant} />
+              <Text style={[styles.visibilityBtnText, visibility === 'anonyme' && styles.visibilityBtnTextActive]}>Privé (Journal)</Text>
+            </TouchableOpacity>
           </View>
-          <Switch
-            value={isAnonymous}
-            onValueChange={setIsAnonymous}
-            trackColor={{ false: Colors.outlineVariant, true: Colors.primaryContainer }}
-            thumbColor={isAnonymous ? Colors.primary : '#f4f3f4'}
-          />
         </View>
 
         {/* Submit */}
@@ -307,7 +366,7 @@ export default function LogVisitScreen() {
               key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
               language: 'fr',
               types: 'restaurant|cafe|bakery',
-              components: 'country:fr', // Restrict to France for MVP
+              components: 'country:fr',
             }}
             styles={{
               container: { flex: 1, padding: Spacing.md },
@@ -348,147 +407,46 @@ export default function LogVisitScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.surfaceCream,
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: Colors.surfaceCream,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  modalTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.titleLg.fontSize,
-    color: Colors.onSurface,
-  },
-  closeButton: {
-    padding: Spacing.sm,
-  },
-  content: {
-    padding: Spacing.containerMargin,
-    paddingBottom: Spacing.xl * 2,
-  },
-  section: {
-    marginBottom: Spacing.xl,
-  },
-  label: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyLg.fontSize,
-    color: Colors.onSurface,
-    marginBottom: Spacing.xs,
-  },
-  restaurantSelector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-  },
-  restaurantName: {
-    flex: 1,
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyLg.fontSize,
-    color: Colors.onSurface,
-    marginLeft: Spacing.sm,
-  },
-  ratingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.md,
-  },
-  ratingNumber: {
-    fontFamily: Fonts.heading,
-    fontSize: 32,
-    color: Colors.star,
-    marginLeft: Spacing.lg,
-    width: 50,
-  },
-  textInput: {
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyLg.fontSize,
-    color: Colors.onSurface,
-    minHeight: 100,
-  },
-  photosRow: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-  },
-  photoUploadCol: {
-    flex: 1,
-  },
-  photoLabel: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurface,
-    marginBottom: Spacing.xs,
-  },
-  photoUploadBox: {
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderWidth: 2,
-    borderColor: Colors.border,
-    borderStyle: 'dashed',
-    borderRadius: BorderRadius.lg,
-    height: 120,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoUploadBoxActive: {
-    borderStyle: 'solid',
-    borderWidth: 1,
-  },
-  uploadText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.outline,
-    marginTop: Spacing.xs,
-  },
-  uploadedPhoto: {
-    width: '100%',
-    height: '100%',
-    borderRadius: BorderRadius.lg - 2,
-  },
-  photoHint: {
-    fontFamily: Fonts.body,
-    fontSize: 10,
-    color: Colors.onSurfaceVariant,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  visibilitySection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.surfaceContainerLow,
-    padding: Spacing.md,
-    borderRadius: BorderRadius.lg,
-  },
-  visibilityTextContainer: {
-    flex: 1,
-    marginRight: Spacing.md,
-  },
-  visibilityHint: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
-    marginTop: 2,
-  },
-  submitButton: {
-    marginTop: Spacing.md,
-  },
+  container: { flex: 1, backgroundColor: Colors.surfaceCream },
+  modalContainer: { flex: 1, backgroundColor: Colors.surfaceCream },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  modalTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.titleLg.fontSize, color: Colors.onSurface },
+  closeButton: { padding: Spacing.sm },
+  content: { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2 },
+  section: { marginBottom: Spacing.xl },
+  label: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurface, marginBottom: Spacing.xs },
+  
+  restaurantSelector: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.surfaceContainerLowest, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.lg, padding: Spacing.md },
+  restaurantName: { flex: 1, fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurface, marginLeft: Spacing.sm },
+  
+  ratingContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.md },
+  ratingNumber: { fontFamily: Fonts.heading, fontSize: 32, color: Colors.star, marginLeft: Spacing.lg, width: 50 },
+  
+  textInput: { backgroundColor: Colors.surfaceContainerLowest, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.lg, padding: Spacing.md, fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurface, minHeight: 100 },
+  
+  photoUploadCol: { flex: 1 },
+  photoLabel: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurface, marginBottom: Spacing.xs },
+  photoUploadBox: { backgroundColor: Colors.surfaceContainerLowest, borderWidth: 2, borderColor: Colors.border, borderStyle: 'dashed', borderRadius: BorderRadius.lg, height: 120, alignItems: 'center', justifyContent: 'center' },
+  photoUploadBoxActive: { borderStyle: 'solid', borderWidth: 1 },
+  uploadText: { fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize, color: Colors.outline, marginTop: Spacing.xs },
+  uploadedPhoto: { width: '100%', height: '100%', borderRadius: BorderRadius.lg - 2 },
+  photoHint: { fontFamily: Fonts.body, fontSize: 11, color: Colors.onSurfaceVariant, marginTop: 6, lineHeight: 16 },
+  
+  photoCounter: { fontFamily: Fonts.bodySemiBold, fontSize: 12, color: Colors.onSurfaceVariant },
+  foodPhotoWrapper: { width: 100, height: 100, borderRadius: BorderRadius.lg, marginRight: Spacing.md, overflow: 'hidden', position: 'relative' },
+  foodPhoto: { width: '100%', height: '100%' },
+  removePhotoBtn: { position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  coverBadge: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: Colors.primary, paddingVertical: 2, alignItems: 'center' },
+  coverBadgeText: { color: '#FFF', fontSize: 10, fontFamily: Fonts.bodySemiBold },
+  addFoodBtn: { width: 100, height: 100, borderRadius: BorderRadius.lg, backgroundColor: Colors.surfaceContainerLowest, borderWidth: 2, borderColor: Colors.border, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  addFoodText: { fontFamily: Fonts.body, fontSize: 12, color: Colors.outline, marginTop: 4 },
+
+  visibilityDescription: { fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurfaceVariant, marginBottom: Spacing.md, lineHeight: 20 },
+  visibilityOptions: { flexDirection: 'row', gap: Spacing.md },
+  visibilityBtn: { flex: 1, backgroundColor: Colors.surfaceContainerLowest, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.lg, padding: Spacing.md, alignItems: 'center', gap: Spacing.sm },
+  visibilityBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  visibilityBtnText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurface },
+  visibilityBtnTextActive: { color: Colors.onPrimary },
+
+  submitButton: { marginTop: Spacing.md },
 });

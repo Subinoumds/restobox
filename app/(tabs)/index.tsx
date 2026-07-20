@@ -1,34 +1,81 @@
-import React from 'react';
-import { View, Text, StyleSheet, FlatList, ScrollView, RefreshControl } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator } from 'react-native';
 import { Colors, Fonts, FontSizes, Spacing } from '../../constants/Colors';
 import { RestaurantCard } from '../../components/RestaurantCard';
 import { ReviewCard } from '../../components/ReviewCard';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 import { router } from 'expo-router';
+import * as Location from 'expo-location';
 
-// Mock data for initial MVP display until Supabase is populated
-const MOCK_NEARBY = [
-  { id: '1', name: "L'Ambroisie", rating: 4.9, priceLevel: 4, photoUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAIXtGjgkCde44CW2aotx5E7s1hqseT7zhG8NMH6dUCRnuKmXohhljdNRIsYS92ccA_qcHI_sBLh7Xcv2_b-sxmrDPvO4UBVqFpuXioAJYI_zdvMZcpmFatbZo6xumu2eLSWp_gL1dyOzUgN1WXgHgxyguo_jplYD_jhYNNxjrGehKGlp-X56_fG8YUeqsEVsqZPQHDJzLgxEKnNvBbAfVE-QHoMVIZtqKrujXrhs-_TPNuXWa55M_eS5EdP_xIhBbijg5vGlHrHgT5' },
-  { id: '2', name: "Le Relais", rating: 4.7, priceLevel: 2, photoUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDay1dHulUmMDC8gcIFWzXvrHibzlyXFUI8s0_LnCSjTUxpay6iWetDpIbLP3q8IO4N8Eq6vF-Qv9aYiBBy_FzVYjITCVp4hFYNfFBXk9DcVWPTM7QZagmr6M13Xdwha48vRd48i9mignaKBVM6IwFml40rkF9lgqjNAD5F80qPOihJk31XR1LWk8tSGeP7dL_06AEa563RUSl0SneH1GZePNvTXI9MvYE2cuaRrLkD350-_5gpQnpAMnFPUH661tyVOQJN96-PPmvW' },
-  { id: '3', name: "Septime", rating: 4.8, priceLevel: 3, photoUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBtC8gjhZ4yaD5cgvrRBQxeeCd84TSbg78dEaAHVE8sM0j-8Uqhmu1okHGAuX_hTwBtiEHeKnoiOeyB2NWhs-6SizHprpYJT7l-Y_O_ce0NnUD38yu95wy4AUed2jD1pnqXWefZFIPGL4M88BcGZOhqxE9l7WL-APL-Hmtf2GskwUaMNfVegxyvhQ-HEIOLlhYaLdqxP_dGyTPKtOCRYIlRojYLla6rXoAO4_gAOL1BMxrO8P3u1mcbTEA3PpIpjLRsi9ppsyi3wkkg' },
-];
-
-const MOCK_REVIEWS = [
-  { id: '1', userName: 'Sophie M.', userAvatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuA3hY3inN7dL7i3HH1SZZ_c_nMPkFw20Fu9LNR200BtBQzn5dl3EBKg0RdmNEioe2pUkWmnvwdxqpvN8BswyXMSvaNxIullNxcCUncPovwFyGsRTR-H9K95yU9u07Ab6JTpH96wo-RRqNhP2X1SpmzJcw1qy_YzBgFSd05BCz9wltBYcU8BdvBXTX4KlV-x63Dwk9WndKxaachzcZK5-8EWTIuI1aOz4b5u_2ycCgaLvVOkC435ZpkaBXiXy4G9MS1VcNsPemGVw07M', timeAgo: 'Il y a 2 heures', status: 'valide' as const, photoUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBRUBtqVjmoAo0gY84CAi-ro8jxc5e9pdk9MCTW9mkAZd-N6AKO_6qSunQpf-l13pCqSmf0434y9ehGqk5y2cgnXR3Zkp4ms4WGhjZNObGMGwkeOl0rAj5k-nCCp7ShawzAcMepneumTXKG6VLebfSflZgipGNShMA6Hp-6Zk1SaZlXgTIib_o58QQOGWw7QnX7FfU-LdJxfUtOzq2Ao94UFcV0NpRXISjEwIq_GTQqOuZhnzvHuADCz6K9mGqcEgtZUl_a2QthI4pe', restaurantName: 'Le Chateaubriand', rating: 4.5, reviewText: 'Une révélation absolue. Le confit de canard était parfaitement croustillant à l\'extérieur et fondait en bouche. Une ambiance sans prétention mais incroyablement raffinée. Un must.' },
-  { id: '2', userName: 'Marc D.', userAvatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAwwOF8efLj_22yRoJhAEe0px6cN94QdGOiJny4bvuBVSPhHeJiyD6mz5GGpRrx7zlpP29s-wUKpI7fSxkLqq8uz1QbSXwd5Yq21HK_NAQ5Cjbnt1VwGJ78vs56p8yxDgKEGCXE2MHZvIhfd0Pk6px_7kgNilH_cfvErY_byxDRb5zSDvymjEPqpCEUvjiW2a0Og9iskKnKJ0YcXgM3r8Lhen0d9cNfyBRtygHONYKVTleBmW5Z95uvEAKAE1514YXok7tla5L9U-C-', timeAgo: 'Il y a 5 heures', status: 'valide' as const, photoUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuD30fAGXZa13qNDKk4wtNjHt6OaRSYisJUkJAMjMXZdcunEJIKULJS4Pk8MAo6xMpnorFYwVgI1u1s3VwIBLYP_CPLrEX4KQQ4APivEtZmKJ-LM8AiegDcgBH2XntScLfGx0TJOkNr4nGCmJ5znTbHJW-N87wpGB-l8vovnPhvw43udTW3jwGFfwOwZB1CymUM_NDBwoM25AjDwqAlncQKbysHPtzfICT6UR0gnJ_D-dSRPCRkdQgK5-IkxvMPcnaTP_6MTGqwccBMv', restaurantName: 'Du Pain et des Idées', rating: 5.0, reviewText: 'Tout simplement le meilleur escargot chocolat de Paris. Le feuilletage est parfait. Arrivez tôt pour les avoir chauds en sortant du four. Ça vaut la queue.' },
-];
+const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
 
 export default function FeedScreen() {
-  // Query to get recent activity (visits)
-  const { data: activity, isLoading, refetch } = useQuery({
+  const { profile } = useAuth();
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
+
+  // Get user location
+  useEffect(() => {
+    (async () => {
+      try {
+        let { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          let location = await Location.getCurrentPositionAsync({});
+          setUserLocation({ lat: location.coords.latitude, lng: location.coords.longitude });
+        } else if (profile?.main_city) {
+          const geocode = await Location.geocodeAsync(profile.main_city);
+          if (geocode?.[0]) {
+            setUserLocation({ lat: geocode[0].latitude, lng: geocode[0].longitude });
+          }
+        }
+      } catch (e) {
+        console.error('Location error:', e);
+      }
+    })();
+  }, [profile?.main_city]);
+
+  // Fetch top 3 nearby restaurants from Google Places
+  const { data: nearbyRestos, isLoading: loadingNearby } = useQuery({
+    queryKey: ['nearby-restaurants', userLocation?.lat, userLocation?.lng],
+    queryFn: async () => {
+      if (!userLocation || !API_KEY) return [];
+      
+      const response = await fetch(
+        `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${userLocation.lat},${userLocation.lng}&radius=20000&type=restaurant&rankby=prominence&language=fr&key=${API_KEY}`
+      );
+      const data = await response.json();
+      if (!data.results) return [];
+
+      // Take top 3 with highest ratings
+      const sorted = data.results
+        .filter((r: any) => r.rating && r.rating >= 4.0 && r.user_ratings_total >= 10)
+        .sort((a: any, b: any) => b.rating - a.rating)
+        .slice(0, 3);
+
+      return sorted.map((r: any) => ({
+        place_id: r.place_id,
+        name: r.name,
+        rating: r.rating,
+        priceLevel: r.price_level || 2,
+        photoUrl: r.photos?.[0]?.photo_reference
+          ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${r.photos[0].photo_reference}&key=${API_KEY}`
+          : null,
+      }));
+    },
+    enabled: !!userLocation,
+  });
+
+  // Fetch recent community activity
+  const { data: activity, isLoading: loadingActivity, refetch } = useQuery({
     queryKey: ['recent-activity'],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('visits')
         .select(`
-          id, rating, review_text, food_photo_url, receipt_photo_url, created_at, status, visibility,
-          restaurant:restaurants(id, name),
+          id, rating, review_text, food_photo_url, created_at, status, visibility,
+          restaurant:restaurants(id, name, google_place_id),
           profile:profiles(id, pseudo, avatar_url)
         `)
         .eq('status', 'valide')
@@ -41,21 +88,21 @@ export default function FeedScreen() {
     },
   });
 
-  // Query to get restaurants
-  const { data: restaurants, isLoading: isLoadingRestos } = useQuery({
-    queryKey: ['nearby-restaurants'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('restaurants')
-        .select('*')
-        .limit(10);
-        
-      if (error) throw error;
-      return data;
-    },
-  });
+  const formatTimeAgo = (dateStr: string) => {
+    const now = new Date();
+    const d = new Date(dateStr);
+    const diffMs = now.getTime() - d.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    if (diffMins < 60) return `Il y a ${diffMins} min`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `Il y a ${diffHours}h`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return 'Hier';
+    if (diffDays < 7) return `Il y a ${diffDays} jours`;
+    return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  };
 
-  const isRefreshing = isLoading || isLoadingRestos;
+  const isRefreshing = loadingActivity || loadingNearby;
 
   return (
     <ScrollView 
@@ -63,50 +110,50 @@ export default function FeedScreen() {
       contentContainerStyle={styles.scrollContent}
       refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refetch} colors={[Colors.primary]} />}
     >
+      {/* Nearby gems */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Pépites à proximité</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
-          {restaurants && restaurants.length > 0 ? (
-            restaurants.map((resto) => (
+        {loadingNearby ? (
+          <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.lg }} />
+        ) : nearbyRestos && nearbyRestos.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
+            {nearbyRestos.map((resto: any) => (
               <RestaurantCard
-                key={resto.id}
-                name={resto.name}
-                rating={resto.average_rating || 0}
-                priceLevel={resto.price_level || 2}
-                photoUrl={resto.photo_url}
-                onPress={() => router.push(`/restaurant/${resto.id}`)}
-                style={styles.restoCard}
-              />
-            ))
-          ) : (
-            MOCK_NEARBY.map((resto) => (
-              <RestaurantCard
-                key={resto.id}
+                key={resto.place_id}
                 name={resto.name}
                 rating={resto.rating}
                 priceLevel={resto.priceLevel}
                 photoUrl={resto.photoUrl}
-                onPress={() => router.push(`/restaurant/${resto.id}`)}
+                onPress={() => router.push(`/restaurant/${resto.place_id}`)}
                 style={styles.restoCard}
               />
-            ))
-          )}
-        </ScrollView>
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={styles.emptySection}>
+            <MaterialIcons name="explore" size={32} color={Colors.onSurfaceVariant} />
+            <Text style={styles.emptyText}>
+              {userLocation ? 'Aucune pépite trouvée à proximité.' : 'Activez la localisation pour découvrir les restos autour de vous.'}
+            </Text>
+          </View>
+        )}
       </View>
 
+      {/* Recent activity */}
       <View style={[styles.section, styles.lastSection]}>
         <Text style={styles.sectionTitle}>Activité récente</Text>
         <View style={styles.activityFeed}>
-          {/* Use real data if available, fallback to mock data */}
-          {activity && activity.length > 0 ? (
-            activity.map((item) => (
+          {loadingActivity ? (
+            <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.lg }} />
+          ) : activity && activity.length > 0 ? (
+            activity.map((item: any) => (
               <ReviewCard
                 key={item.id}
                 userName={(item.profile as any)?.pseudo || 'Anonyme'}
                 userAvatar={(item.profile as any)?.avatar_url}
-                timeAgo={new Date(item.created_at).toLocaleDateString()} // Simplification for MVP
+                timeAgo={formatTimeAgo(item.created_at)}
                 status={item.status as any}
-                photoUrl={item.food_photo_url || item.receipt_photo_url} // Fallback to receipt if no food photo
+                photoUrl={item.food_photo_url || ''}
                 restaurantName={(item.restaurant as any)?.name || 'Restaurant'}
                 rating={Number(item.rating)}
                 reviewText={item.review_text}
@@ -114,20 +161,12 @@ export default function FeedScreen() {
               />
             ))
           ) : (
-            MOCK_REVIEWS.map((review) => (
-              <ReviewCard
-                key={review.id}
-                userName={review.userName}
-                userAvatar={review.userAvatar}
-                timeAgo={review.timeAgo}
-                status={review.status}
-                photoUrl={review.photoUrl}
-                restaurantName={review.restaurantName}
-                rating={review.rating}
-                reviewText={review.reviewText}
-                style={styles.reviewCard}
-              />
-            ))
+            <View style={styles.emptySection}>
+              <MaterialIcons name="forum" size={32} color={Colors.onSurfaceVariant} />
+              <Text style={styles.emptyText}>
+                Aucune activité pour le moment. Soyez le premier à partager votre expérience !
+              </Text>
+            </View>
           )}
         </View>
       </View>
@@ -170,5 +209,18 @@ const styles = StyleSheet.create({
   },
   reviewCard: {
     marginBottom: Spacing.md,
+  },
+  emptySection: {
+    alignItems: 'center',
+    paddingVertical: Spacing.xl * 2,
+    paddingHorizontal: Spacing.xl,
+  },
+  emptyText: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.bodyMd.fontSize,
+    color: Colors.onSurfaceVariant,
+    textAlign: 'center',
+    marginTop: Spacing.sm,
+    lineHeight: 22,
   },
 });

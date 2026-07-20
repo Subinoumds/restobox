@@ -32,33 +32,24 @@ export function StarRating({
 
     if (interactive) {
       return (
-        <View key={index} style={{ flexDirection: 'row' }}>
-          <TouchableOpacity
-            onPress={() => handlePress(index, true)}
-            hitSlop={{ top: 8, bottom: 8, left: 4, right: 0 }}
-          >
-            <View style={{ width: size / 2, overflow: 'hidden' }}>
-              <MaterialIcons
-                name={filled || halfFilled ? 'star' : 'star-outline'}
-                size={size}
-                color={filled || halfFilled ? Colors.star : Colors.border}
-              />
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => handlePress(index, false)}
-            hitSlop={{ top: 8, bottom: 8, left: 0, right: 4 }}
-          >
-            <View style={{ width: size / 2, overflow: 'hidden', marginLeft: -(size / 2) }}>
-              <View style={{ marginLeft: -(size / 2) }}>
-                <MaterialIcons
-                  name={filled ? 'star' : 'star-outline'}
-                  size={size}
-                  color={filled ? Colors.star : Colors.border}
-                />
-              </View>
-            </View>
-          </TouchableOpacity>
+        <View key={index} style={{ position: 'relative' }}>
+          <MaterialIcons
+            name={filled ? 'star' : halfFilled ? 'star-half' : 'star-outline'}
+            size={size}
+            color={filled || halfFilled ? Colors.star : Colors.border}
+          />
+          <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
+            <TouchableOpacity
+              style={{ flex: 1 }}
+              onPress={() => handlePress(index, true)}
+              hitSlop={{ top: 8, bottom: 8 }}
+            />
+            <TouchableOpacity
+              style={{ flex: 1 }}
+              onPress={() => handlePress(index, false)}
+              hitSlop={{ top: 8, bottom: 8 }}
+            />
+          </View>
         </View>
       );
     }

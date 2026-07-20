@@ -62,8 +62,10 @@ create table public.restaurants (
   name text not null,
   city text not null,
   address text,
+  google_place_id text unique, -- Link to Google Places
   categories text[] default '{}',
   photo_url text,
+  price_level integer default 2,
   average_rating numeric(2,1) default 0,
   validated_review_count integer not null default 0,
   created_at timestamptz not null default now()
@@ -318,3 +320,14 @@ $$;
 -- 1. "receipts" — private bucket for ticket photos (only moderators access)
 -- 2. "food-photos" — public bucket for food/dish photos
 -- 3. "avatars" — public bucket for user profile photos
+
+ALTER TABLE public.restaurants ADD COLUMN google_place_id text UNIQUE;
+ALTER TABLE public.restaurants ADD COLUMN price_level integer DEFAULT 2;
+
+UPDATE public.profiles SET is_admin = true WHERE pseudo = 'votre_pseudo';
+
+-- ============================================================
+-- 8. LATEST UPDATES
+-- ============================================================
+-- Run this in your Supabase dashboard to support multiple food photos
+ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS food_photos text[];

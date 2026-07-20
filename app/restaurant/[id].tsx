@@ -1,104 +1,275 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Linking, Platform } from 'react-native';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, router } from 'expo-router';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
+import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 import { ReviewCard } from '../../components/ReviewCard';
 import { Button } from '../../components/ui/Button';
+import { StarRating } from '../../components/ui/StarRating';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../../lib/supabase';
 
-// Mock data
-const RESTO_MOCK = {
-  id: '3',
-  name: "Septième Sens",
-  city: "Paris",
-  address: "12 Rue de la Gastronomie",
-  categories: ["Néo-Bistro"],
-  averageRating: 4.8,
-  reviewCount: 124,
-  photoUrl: "https://lh3.googleusercontent.com/aida-public/AB6AXuCVNe58ZLuijyohRIie0Nx3TRCOJ8SuLHVejUkswwHa_pZ0-qklqIqbsl48zMayohISeQRwTQfvpQLY1Y8nTPTCAlK77dUCa_dnKPkRpeOps_0uvnhV1svhmEig6hCRs9k5jHgwZ7RwgQXsU8-GgUhRntbP5VbT02y605Hp6dSWFbFiH9rF48ywyKW-jAwrZ8CNFPVk_Pi2gg8jloqNPfcMqnTmIhV6c6TiQqWZEZtdBerxLd8Nf5YsuI_Fedu_z68X_8mFHIrSbxH9"
-};
+const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
 
 export default function RestaurantDetailScreen() {
-  const { id } = useLocalSearchParams();
-  
-  // Real implementation will fetch the restaurant + reviews via TanStack Query
+  const { id } = useLocalSearchParams<{ id: string }>();
+
+  // Fetch restaurant details from Google Places
+  const { data: place, isLoading: loadingPlace } = useQuery({
+    queryKey: ['place-details', id],
+    queryFn: async () => {
+      if (!API_KEY) throw new Error('No Google Places API key');
+      const response = await fetch(
+        `https://maps.googleapis.com/maps/api/place/details/json?place_id=${id}&fields=name,formatted_address,geometry,rating,user_ratings_total,photos,types,opening_hours,formatted_phone_number,website,price_level&language=fr&key=${API_KEY}`
+      );
+      const data = await response.json();
+      if (data.error_message) throw new Error(data.error_message);
+      return data.result;
+    },
+    enabled: !!id,
+  });
+
+  // Fetch community reviews (3 most recent) from Supabase
+  const { data: communityData } = useQuery({
+    queryKey: ['community-reviews-preview', id],
+    queryFn: async () => {
+      const { data: resto } = await supabase
+        .from('restaurants')
+        .select('id')
+        .eq('google_place_id', id)
+        .maybeSingle();
+
+      if (!resto) return { reviews: [], avg: null, count: 0 };
+
+      const { data: reviews, error } = await supabase
+        .from('visits')
+        .select(`
+          id, rating, review_text, food_photo_url, created_at, status, visibility,
+          profile:profiles(id, pseudo, avatar_url)
+        `)
+        .eq('restaurant_id', resto.id)
+        .eq('status', 'valide')
+        .order('created_at', { ascending: false })
+        .limit(3);
+
+      if (error) throw error;
+
+      // Calculate community average
+      const { data: statsData } = await supabase
+        .from('visits')
+        .select('rating')
+        .eq('restaurant_id', resto.id)
+        .eq('status', 'valide');
+
+      const ratings = statsData?.map((v: any) => Number(v.rating)) || [];
+      const avg = ratings.length > 0 ? ratings.reduce((a: number, b: number) => a + b, 0) / ratings.length : null;
+
+      return { reviews: reviews || [], avg, count: ratings.length };
+    },
+    enabled: !!id,
+  });
+
+  // Helpers
+  const getPhotoUrl = (photoRef: string, maxWidth = 800) =>
+    `https://maps.googleapis.com/maps/api/place/photo?maxwidth=${maxWidth}&photoreference=${photoRef}&key=${API_KEY}`;
+
+  const getCategory = (types: string[] | undefined) => {
+    if (!types) return 'Restaurant';
+    const map: Record<string, string> = {
+      restaurant: 'Restaurant', cafe: 'Café', bakery: 'Boulangerie',
+      bar: 'Bar', meal_delivery: 'Livraison', meal_takeaway: 'À emporter',
+    };
+    for (const t of types) { if (map[t]) return map[t]; }
+    return 'Restaurant';
+  };
+
+  const openMaps = () => {
+    if (!place) return;
+    const { lat, lng } = place.geometry.location;
+    const url = Platform.select({
+      ios: `maps:0,0?q=${place.name}@${lat},${lng}`,
+      android: `geo:0,0?q=${lat},${lng}(${place.name})`,
+    });
+    if (url) Linking.openURL(url);
+  };
+
+  if (loadingPlace) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={Colors.primary} />
+      </View>
+    );
+  }
+
+  if (!place) {
+    return (
+      <View style={styles.loadingContainer}>
+        <MaterialIcons name="error-outline" size={48} color={Colors.onSurfaceVariant} />
+        <Text style={styles.errorText}>Restaurant introuvable</Text>
+        <Button title="Retour" onPress={() => router.back()} style={{ marginTop: Spacing.md }} />
+      </View>
+    );
+  }
+
+  const heroPhoto = place.photos?.[0]?.photo_reference ? getPhotoUrl(place.photos[0].photo_reference) : null;
+  const priceLevelText = place.price_level ? '€'.repeat(place.price_level) : null;
+  const communityAvg = communityData?.avg;
+  const communityCount = communityData?.count || 0;
+  const communityReviews = communityData?.reviews || [];
 
   return (
     <View style={styles.container}>
-      {/* Header (Back button, Share) - transparent over hero */}
+      {/* Header */}
       <View style={styles.headerNav}>
         <TouchableOpacity style={styles.iconButton} onPress={() => router.back()}>
           <MaterialIcons name="arrow-back" size={24} color={Colors.primary} />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.iconButton}>
-          <MaterialIcons name="share" size={24} color={Colors.primary} />
+        <TouchableOpacity style={styles.iconButton} onPress={() => { if (place.website) Linking.openURL(place.website); }}>
+          <MaterialIcons name="language" size={24} color={Colors.primary} />
         </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} bounces={false}>
         {/* Hero Image */}
         <View style={styles.heroContainer}>
-          <Image source={{ uri: RESTO_MOCK.photoUrl }} style={styles.heroImage} />
+          {heroPhoto ? (
+            <Image source={{ uri: heroPhoto }} style={styles.heroImage} contentFit="cover" transition={300} />
+          ) : (
+            <View style={[styles.heroImage, { backgroundColor: Colors.surfaceContainer, justifyContent: 'center', alignItems: 'center' }]}>
+              <MaterialIcons name="restaurant" size={64} color={Colors.onSurfaceVariant} />
+            </View>
+          )}
           <View style={styles.heroOverlay}>
             <View style={styles.categoryBadge}>
-              <Text style={styles.categoryText}>{RESTO_MOCK.categories[0]}</Text>
+              <Text style={styles.categoryText}>{getCategory(place.types)}</Text>
             </View>
-            <Text style={styles.heroTitle}>{RESTO_MOCK.name}</Text>
+            <Text style={styles.heroTitle}>{place.name}</Text>
           </View>
         </View>
 
         <View style={styles.detailsContainer}>
           {/* Info Section */}
           <View style={styles.infoSection}>
-            <View style={styles.addressRow}>
-              <MaterialIcons name="location-on" size={16} color={Colors.onSurfaceVariant} />
-              <Text style={styles.addressText}>{RESTO_MOCK.address}, {RESTO_MOCK.city}</Text>
-            </View>
-            
-            <View style={styles.ratingRow}>
-              <View style={styles.stars}>
-                <MaterialIcons name="star" size={24} color={Colors.star} />
-                <MaterialIcons name="star" size={24} color={Colors.star} />
-                <MaterialIcons name="star" size={24} color={Colors.star} />
-                <MaterialIcons name="star" size={24} color={Colors.star} />
-                <MaterialIcons name="star-half" size={24} color={Colors.star} />
+            <TouchableOpacity style={styles.infoRow} onPress={openMaps}>
+              <MaterialIcons name="location-on" size={18} color={Colors.primary} />
+              <Text style={styles.infoText}>{place.formatted_address}</Text>
+              <MaterialIcons name="chevron-right" size={18} color={Colors.onSurfaceVariant} />
+            </TouchableOpacity>
+
+            {place.formatted_phone_number && (
+              <TouchableOpacity style={styles.infoRow} onPress={() => Linking.openURL(`tel:${place.formatted_phone_number}`)}>
+                <MaterialIcons name="phone" size={18} color={Colors.primary} />
+                <Text style={styles.infoText}>{place.formatted_phone_number}</Text>
+              </TouchableOpacity>
+            )}
+
+            {place.opening_hours && (
+              <View style={styles.infoRow}>
+                <MaterialIcons name="schedule" size={18} color={place.opening_hours.open_now ? Colors.validated : Colors.error} />
+                <Text style={[styles.infoText, { color: place.opening_hours.open_now ? Colors.validated : Colors.error, fontFamily: Fonts.bodySemiBold }]}>
+                  {place.opening_hours.open_now ? 'Ouvert maintenant' : 'Fermé'}
+                </Text>
               </View>
-              <Text style={styles.ratingNumber}>{RESTO_MOCK.averageRating}</Text>
-              <Text style={styles.reviewCount}>({RESTO_MOCK.reviewCount} Avis)</Text>
+            )}
+
+            {priceLevelText && (
+              <View style={styles.infoRow}>
+                <MaterialIcons name="euro" size={18} color={Colors.primary} />
+                <Text style={styles.infoText}>Niveau de prix : {priceLevelText}</Text>
+              </View>
+            )}
+          </View>
+
+          {/* Ratings Cards */}
+          <View style={styles.ratingsSection}>
+            {/* Google Rating */}
+            <View style={styles.ratingCard}>
+              <Text style={styles.ratingCardLabel}>Note Google</Text>
+              <View style={styles.ratingCardContent}>
+                <Text style={styles.ratingCardNumber}>{place.rating?.toFixed(1) || '—'}</Text>
+                <View>
+                  <StarRating rating={place.rating || 0} size={18} />
+                  <Text style={styles.ratingCardSubtext}>{place.user_ratings_total || 0} avis</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Restobox Rating */}
+            <View style={[styles.ratingCard, styles.ratingCardRestobox]}>
+              <Text style={styles.ratingCardLabel}>Note Restobox</Text>
+              <View style={styles.ratingCardContent}>
+                <Text style={[styles.ratingCardNumber, { color: Colors.primary }]}>
+                  {communityAvg != null ? communityAvg.toFixed(1) : '—'}
+                </Text>
+                <View>
+                  <StarRating rating={communityAvg || 0} size={18} />
+                  <Text style={styles.ratingCardSubtext}>{communityCount} avis</Text>
+                </View>
+              </View>
             </View>
           </View>
 
-          {/* Call to Action */}
+          {/* Photos Gallery */}
+          {place.photos && place.photos.length > 1 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.galleryScroll} contentContainerStyle={styles.galleryContainer}>
+              {place.photos.slice(1, 6).map((photo: any, index: number) => (
+                <Image key={index} source={{ uri: getPhotoUrl(photo.photo_reference, 400) }} style={styles.galleryImage} contentFit="cover" transition={200} />
+              ))}
+            </ScrollView>
+          )}
+
+          {/* CTA */}
           <Button 
             title="J'y étais aussi" 
             icon="edit-square" 
-            onPress={() => router.push({ pathname: '/log-visit', params: { restaurantId: id } })}
+            onPress={() => router.push({ pathname: '/log-visit', params: { restaurantId: id, restaurantName: place.name, googlePlaceId: id } })}
             style={styles.logButton}
             fullWidth
           />
 
           <View style={styles.divider} />
 
-          {/* Reviews Section */}
+          {/* Community Reviews Preview */}
           <View style={styles.reviewsHeader}>
             <Text style={styles.sectionTitle}>Avis de la communauté</Text>
-            
-            <View style={styles.filterToggle}>
-              <View style={[styles.filterBtn, styles.filterBtnActive]}>
-                <Text style={[styles.filterBtnText, styles.filterBtnTextActive]}>Public</Text>
-              </View>
-              <View style={styles.filterBtn}>
-                <Text style={styles.filterBtnText}>Anonyme</Text>
-              </View>
-            </View>
           </View>
 
           <View style={styles.reviewsList}>
-            {/* We'll use the ReviewCard component here */}
-            <Text style={{ fontFamily: Fonts.body, color: Colors.onSurfaceVariant, textAlign: 'center', marginTop: Spacing.xl }}>
-              Les avis seront affichés ici.
-            </Text>
+            {communityReviews.length > 0 ? (
+              communityReviews.map((item: any) => (
+                <ReviewCard
+                  key={item.id}
+                  userName={(item.visibility === 'anonyme') ? 'Anonyme' : (item.profile as any)?.pseudo || 'Utilisateur'}
+                  userAvatar={(item.visibility === 'anonyme') ? null : (item.profile as any)?.avatar_url || null}
+                  timeAgo={new Date(item.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                  status={item.status}
+                  photoUrl={item.food_photo_url || ''}
+                  restaurantName={place.name}
+                  rating={Number(item.rating)}
+                  reviewText={item.review_text}
+                  style={styles.reviewCard}
+                />
+              ))
+            ) : (
+              <View style={styles.emptyState}>
+                <MaterialIcons name="rate-review" size={40} color={Colors.onSurfaceVariant} />
+                <Text style={styles.emptyText}>Aucun avis pour le moment.</Text>
+                <Text style={styles.emptySubtext}>Soyez le premier à partager votre expérience !</Text>
+              </View>
+            )}
           </View>
+
+          {/* Voir plus button */}
+          {communityCount > 3 && (
+            <TouchableOpacity
+              style={styles.seeMoreButton}
+              onPress={() => router.push({ pathname: '/restaurant/reviews', params: { googlePlaceId: id, restaurantName: place.name } })}
+            >
+              <Text style={styles.seeMoreText}>Voir les {communityCount} avis</Text>
+              <MaterialIcons name="chevron-right" size={20} color={Colors.primary} />
+            </TouchableOpacity>
+          )}
         </View>
       </ScrollView>
     </View>
@@ -106,162 +277,113 @@ export default function RestaurantDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-  },
+  container: { flex: 1, backgroundColor: Colors.surface },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.surfaceCream },
+  errorText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurfaceVariant, marginTop: Spacing.md },
   headerNav: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 90, // safe area + header
-    paddingTop: 45, // approx safe area
-    paddingHorizontal: Spacing.containerMargin,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    zIndex: 10,
+    position: 'absolute', top: 0, left: 0, right: 0, height: 90,
+    paddingTop: 45, paddingHorizontal: Spacing.containerMargin,
+    flexDirection: 'row', justifyContent: 'space-between', zIndex: 10,
   },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: BorderRadius.full,
+    width: 40, height: 40, borderRadius: BorderRadius.full,
     backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center', justifyContent: 'center', ...Shadows.card,
   },
-  scrollContent: {
-    paddingBottom: Spacing.xl * 2,
-  },
-  heroContainer: {
-    width: '100%',
-    height: 350,
-    position: 'relative',
-  },
-  heroImage: {
-    width: '100%',
-    height: '100%',
-  },
+  scrollContent: { paddingBottom: Spacing.xl * 2 },
+  heroContainer: { width: '100%', height: 350, position: 'relative' },
+  heroImage: { width: '100%', height: '100%' },
   heroOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 150,
-    justifyContent: 'flex-end',
-    padding: Spacing.containerMargin,
-    backgroundColor: 'rgba(0,0,0,0.4)', // Simplified gradient
+    position: 'absolute', bottom: 0, left: 0, right: 0, height: 150,
+    justifyContent: 'flex-end', padding: Spacing.containerMargin,
+    backgroundColor: 'rgba(0,0,0,0.4)',
   },
   categoryBadge: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.full,
-    alignSelf: 'flex-start',
-    marginBottom: Spacing.sm,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
+    backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: Spacing.sm, paddingVertical: 4,
+    borderRadius: BorderRadius.full, alignSelf: 'flex-start', marginBottom: Spacing.sm,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)',
   },
   categoryText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: '#FFFFFF',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelMd.fontSize,
+    color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: 1,
   },
   heroTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.headlineLgMobile.fontSize,
-    color: '#FFFFFF',
-    textShadowColor: 'rgba(0, 0, 0, 0.5)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 4,
+    fontFamily: Fonts.heading, fontSize: FontSizes.headlineLgMobile.fontSize,
+    color: '#FFFFFF', textShadowColor: 'rgba(0, 0, 0, 0.5)',
+    textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 4,
   },
-  detailsContainer: {
-    padding: Spacing.containerMargin,
-  },
+  detailsContainer: { padding: Spacing.containerMargin },
   infoSection: {
-    marginBottom: Spacing.lg,
+    backgroundColor: Colors.surfaceContainerLowest, borderRadius: BorderRadius.xl,
+    padding: Spacing.md, marginBottom: Spacing.lg, borderWidth: 1, borderColor: Colors.border,
   },
-  addressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: Spacing.sm,
+  infoRow: {
+    flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm,
+    borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
-  addressText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
-    marginLeft: 4,
+  infoText: {
+    fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize,
+    color: Colors.onSurfaceVariant, marginLeft: Spacing.sm, flex: 1,
   },
-  ratingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  ratingsSection: {
+    flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.lg,
   },
-  stars: {
-    flexDirection: 'row',
-    marginRight: Spacing.sm,
+  ratingCard: {
+    flex: 1, backgroundColor: Colors.surfaceContainerLowest, borderRadius: BorderRadius.xl,
+    padding: Spacing.md, borderWidth: 1, borderColor: Colors.border,
   },
-  ratingNumber: {
-    fontFamily: Fonts.bodyBold,
-    fontSize: FontSizes.titleLg.fontSize,
-    color: Colors.onSurface,
-    marginRight: Spacing.xs,
+  ratingCardRestobox: {
+    borderColor: Colors.primary, borderWidth: 2,
   },
-  reviewCount: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
+  ratingCardLabel: {
+    fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelMd.fontSize,
+    color: Colors.onSurfaceVariant, marginBottom: Spacing.sm, textTransform: 'uppercase', letterSpacing: 0.5,
   },
-  logButton: {
-    marginBottom: Spacing.lg,
+  ratingCardContent: {
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
   },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginBottom: Spacing.lg,
+  ratingCardNumber: {
+    fontFamily: Fonts.heading, fontSize: 36, color: Colors.onSurface,
   },
+  ratingCardSubtext: {
+    fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize,
+    color: Colors.onSurfaceVariant, marginTop: 2,
+  },
+  galleryScroll: { marginBottom: Spacing.lg },
+  galleryContainer: { gap: Spacing.sm },
+  galleryImage: {
+    width: 150, height: 120, borderRadius: BorderRadius.lg,
+    backgroundColor: Colors.surfaceContainer,
+  },
+  logButton: { marginBottom: Spacing.lg },
+  divider: { height: 1, backgroundColor: Colors.border, marginBottom: Spacing.lg },
   reviewsHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.md,
+    flexDirection: 'row', justifyContent: 'space-between',
+    alignItems: 'center', marginBottom: Spacing.md,
   },
   sectionTitle: {
-    fontFamily: Fonts.bodyBold,
-    fontSize: FontSizes.titleLg.fontSize,
+    fontFamily: Fonts.bodyBold, fontSize: FontSizes.titleLg.fontSize,
     color: Colors.onSurface,
   },
-  filterToggle: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surfaceContainer,
-    borderRadius: BorderRadius.full,
-    padding: 2,
-    borderWidth: 1,
-    borderColor: Colors.border,
+  reviewsList: { gap: Spacing.md },
+  reviewCard: { marginBottom: Spacing.sm },
+  emptyState: { alignItems: 'center', paddingVertical: Spacing.xl * 2 },
+  emptyText: {
+    fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyLg.fontSize,
+    color: Colors.onSurfaceVariant, marginTop: Spacing.md, textAlign: 'center',
   },
-  filterBtn: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.full,
+  emptySubtext: {
+    fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize,
+    color: Colors.onSurfaceVariant, marginTop: Spacing.xs, textAlign: 'center',
   },
-  filterBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+  seeMoreButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    paddingVertical: Spacing.md, marginTop: Spacing.md,
+    backgroundColor: Colors.surfaceContainerLowest, borderRadius: BorderRadius.full,
+    borderWidth: 1, borderColor: Colors.primary,
   },
-  filterBtnText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
-  },
-  filterBtnTextActive: {
-    color: Colors.primary,
-  },
-  reviewsList: {
-    gap: Spacing.md,
+  seeMoreText: {
+    fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyMd.fontSize,
+    color: Colors.primary, marginRight: Spacing.xs,
   },
 });

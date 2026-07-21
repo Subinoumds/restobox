@@ -15,7 +15,8 @@ export default function RegisterScreen() {
   const [mainCity, setMainCity] = useState('');
   const [isCitySelected, setIsCitySelected] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [focusedInput, setFocusedInput] = useState<string | null>(null);
   
   const { signUp } = useAuth();
 
@@ -56,9 +57,12 @@ export default function RegisterScreen() {
             <Text style={styles.label}>Pseudo *</Text>
             <TextInput
               style={styles.input}
-              placeholder="Ex: Sophie M."
+              placeholder={focusedInput === 'pseudo' ? '' : 'Ex: Sophie M.'}
+              placeholderTextColor={Colors.onSurfaceVariant}
               value={pseudo}
               onChangeText={setPseudo}
+              onFocus={() => setFocusedInput('pseudo')}
+              onBlur={() => setFocusedInput(null)}
               autoCapitalize="words"
             />
           </View>
@@ -67,9 +71,12 @@ export default function RegisterScreen() {
             <Text style={styles.label}>Email *</Text>
             <TextInput
               style={styles.input}
-              placeholder="votre@email.com"
+              placeholder={focusedInput === 'email' ? '' : 'votre@email.com'}
+              placeholderTextColor={Colors.onSurfaceVariant}
               value={email}
               onChangeText={setEmail}
+              onFocus={() => setFocusedInput('email')}
+              onBlur={() => setFocusedInput(null)}
               autoCapitalize="none"
               keyboardType="email-address"
             />
@@ -79,9 +86,12 @@ export default function RegisterScreen() {
             <Text style={styles.label}>Mot de passe *</Text>
             <TextInput
               style={styles.input}
-              placeholder="••••••••"
+              placeholder={focusedInput === 'password' ? '' : '••••••••'}
+              placeholderTextColor={Colors.onSurfaceVariant}
               value={password}
               onChangeText={setPassword}
+              onFocus={() => setFocusedInput('password')}
+              onBlur={() => setFocusedInput(null)}
               secureTextEntry
             />
           </View>
@@ -89,7 +99,7 @@ export default function RegisterScreen() {
           <View style={[styles.inputGroup, { zIndex: 1000 }]}>
             <Text style={styles.label}>Ville principale *</Text>
             <GooglePlacesAutocomplete
-              placeholder="Ex: Paris, Lyon..."
+              placeholder={focusedInput === 'city' ? '' : 'Ex: Paris, Lyon...'}
               onPress={(data) => {
                 setMainCity(data.description);
                 setIsCitySelected(true);
@@ -100,6 +110,8 @@ export default function RegisterScreen() {
                   setIsCitySelected(false);
                 },
                 placeholderTextColor: Colors.onSurfaceVariant,
+                onFocus: () => setFocusedInput('city'),
+                onBlur: () => setFocusedInput(null),
               }}
               query={{
                 key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,

@@ -1,6 +1,6 @@
 import React from 'react';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
+import { Tabs, Redirect } from 'expo-router';
 import { Colors, Fonts } from '../../constants/Colors';
 import { useAuth } from '../../contexts/AuthContext';
 import { ActivityIndicator, View, StyleSheet, Platform } from 'react-native';
@@ -22,6 +22,10 @@ export default function TabLayout() {
         <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
+  }
+
+  if (!session) {
+    return <Redirect href="/(auth)/login" />;
   }
 
   return (

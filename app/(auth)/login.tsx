@@ -9,7 +9,8 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [focusedInput, setFocusedInput] = useState<string | null>(null);
   
   const { signIn } = useAuth();
 
@@ -50,9 +51,12 @@ export default function LoginScreen() {
             <Text style={styles.label}>Email</Text>
             <TextInput
               style={styles.input}
-              placeholder="votre@email.com"
+              placeholder={focusedInput === 'email' ? '' : 'votre@email.com'}
+              placeholderTextColor={Colors.onSurfaceVariant}
               value={email}
               onChangeText={setEmail}
+              onFocus={() => setFocusedInput('email')}
+              onBlur={() => setFocusedInput(null)}
               autoCapitalize="none"
               keyboardType="email-address"
             />
@@ -62,9 +66,12 @@ export default function LoginScreen() {
             <Text style={styles.label}>Mot de passe</Text>
             <TextInput
               style={styles.input}
-              placeholder="••••••••"
+              placeholder={focusedInput === 'password' ? '' : '••••••••'}
+              placeholderTextColor={Colors.onSurfaceVariant}
               value={password}
               onChangeText={setPassword}
+              onFocus={() => setFocusedInput('password')}
+              onBlur={() => setFocusedInput(null)}
               secureTextEntry
             />
           </View>

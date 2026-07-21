@@ -238,6 +238,30 @@ create trigger on_visit_status_change
   after update of status on public.visits
   for each row execute function public.update_restaurant_stats();
 
+-- Prevent users from auto-validating their visits
+create or replace function public.prevent_status_update_by_user()
+returns trigger
+language plpgsql
+security definer
+as $$
+declare
+  is_current_user_admin boolean;
+begin
+  if new.status is distinct from old.status then
+    select is_admin into is_current_user_admin from public.profiles where id = auth.uid();
+    if coalesce(is_current_user_admin, false) = false then
+      raise exception 'Only administrators can change the status of a visit.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_status_update_admin_only on public.visits;
+create trigger enforce_status_update_admin_only
+  before update on public.visits
+  for each row execute function public.prevent_status_update_by_user();
+
 
 -- ============================================================
 -- 6. VIEWS (Classements)
@@ -282,7 +306,7 @@ select
 from public.visits v
 join public.profiles p on p.id = v.user_id
 join public.restaurants r on r.id = v.restaurant_id
-where v.status = 'valide'
+where v.status = 'valide' and p.is_public = true
 group by v.user_id, p.pseudo, p.avatar_url, p.main_city, to_char(v.visited_at, 'YYYY-MM');
 
 -- Cumulative all-time rankings
@@ -305,7 +329,7 @@ select
 from public.visits v
 join public.profiles p on p.id = v.user_id
 join public.restaurants r on r.id = v.restaurant_id
-where v.status = 'valide'
+where v.status = 'valide' and p.is_public = true
 group by v.user_id, p.pseudo, p.avatar_url, p.main_city;
 
 -- Search function for restaurants (fuzzy matching)
@@ -343,8 +367,16 @@ $$;
 
 -- 1. "receipts" — private bucket for ticket photos
 insert into storage.buckets (id, name, public) values ('receipts', 'receipts', false) on conflict (id) do nothing;
+drop policy if exists "Users can upload their own receipts." on storage.objects;
 create policy "Users can upload their own receipts." on storage.objects for insert with check (bucket_id = 'receipts' and auth.role() = 'authenticated');
-create policy "Admins can view receipts." on storage.objects for select using (bucket_id = 'receipts' and auth.role() = 'authenticated');
+drop policy if exists "Admins can view receipts." on storage.objects;
+create policy "Admins can view receipts." on storage.objects for select using (
+  bucket_id = 'receipts' and 
+  exists (
+    select 1 from public.profiles
+    where profiles.id = auth.uid() and profiles.is_admin = true
+  )
+);
 
 -- 2. "food-photos" — public bucket for food/dish photos
 insert into storage.buckets (id, name, public) values ('food-photos', 'food-photos', true) on conflict (id) do nothing;
@@ -353,8 +385,15 @@ create policy "Food photos are publicly accessible." on storage.objects for sele
 
 -- 3. "avatars" — public bucket for user profile photos
 insert into storage.buckets (id, name, public) values ('avatars', 'avatars', true) on conflict (id) do nothing;
-create policy "Users can upload their own avatar." on storage.objects for insert with check (bucket_id = 'avatars' and auth.role() = 'authenticated');
-create policy "Users can update their own avatar." on storage.objects for update using (bucket_id = 'avatars' and auth.role() = 'authenticated');
+drop policy if exists "Users can upload their own avatar." on storage.objects;
+create policy "Users can upload their own avatar." on storage.objects for insert with check (
+  bucket_id = 'avatars' and auth.role() = 'authenticated' and (auth.uid()::text = (string_to_array(name, '/'))[1])
+);
+drop policy if exists "Users can update their own avatar." on storage.objects;
+create policy "Users can update their own avatar." on storage.objects for update using (
+  bucket_id = 'avatars' and auth.role() = 'authenticated' and (auth.uid()::text = (string_to_array(name, '/'))[1])
+);
+drop policy if exists "Avatars are publicly accessible." on storage.objects;
 create policy "Avatars are publicly accessible." on storage.objects for select using (bucket_id = 'avatars');
 
 ALTER TABLE public.restaurants ADD COLUMN google_place_id text UNIQUE;

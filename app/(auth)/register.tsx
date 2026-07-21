@@ -4,6 +4,7 @@ import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingVi
 LogBox.ignoreLogs(['VirtualizedLists should never be nested']);
 import { Link, router } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
 import { Button } from '../../components/ui/Button';
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
@@ -16,23 +17,44 @@ export default function RegisterScreen() {
   const [isCitySelected, setIsCitySelected] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pseudoError, setPseudoError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [focusedInput, setFocusedInput] = useState<string | null>(null);
   
   const { signUp } = useAuth();
 
   const handleRegister = async () => {
+    setError(null);
+    setPseudoError(null);
+    setEmailError(null);
+
     if (!email || !password || !pseudo || !mainCity.trim() || !isCitySelected) {
       setError('Veuillez remplir tous les champs obligatoires (*) et sélectionner une ville valide.');
       return;
     }
 
     setLoading(true);
-    setError('');
+
+    // Vérification préalable du pseudo pour une erreur précise
+    const { count, error: pseudoCheckError } = await supabase
+      .from('profiles')
+      .select('*', { count: 'exact', head: true })
+      .ilike('pseudo', pseudo);
+
+    if (count && count > 0) {
+      setPseudoError('Ce pseudo est déjà pris, veuillez en choisir un autre.');
+      setLoading(false);
+      return;
+    }
     
     const { error } = await signUp(email, password, pseudo, mainCity || undefined);
     
     if (error) {
-      setError(error.message);
+      if (error.message.includes('User already registered') || error.message.includes('already in use')) {
+        setEmailError('Cet email est déjà utilisé par un autre compte.');
+      } else {
+        setError('Erreur lors de l\'inscription : ' + error.message);
+      }
       setLoading(false);
     } else {
       router.replace('/(tabs)');
@@ -65,6 +87,7 @@ export default function RegisterScreen() {
               onBlur={() => setFocusedInput(null)}
               autoCapitalize="words"
             />
+            {pseudoError ? <Text style={styles.fieldErrorText}>{pseudoError}</Text> : null}
           </View>
 
           <View style={styles.inputGroup}>
@@ -80,6 +103,7 @@ export default function RegisterScreen() {
               autoCapitalize="none"
               keyboardType="email-address"
             />
+            {emailError ? <Text style={styles.fieldErrorText}>{emailError}</Text> : null}
           </View>
 
           <View style={styles.inputGroup}>
@@ -206,6 +230,12 @@ const styles = StyleSheet.create({
     color: Colors.error,
     marginBottom: Spacing.md,
     textAlign: 'center',
+  },
+  fieldErrorText: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.labelLg.fontSize,
+    color: Colors.error,
+    marginTop: Spacing.xs,
   },
   submitButton: {
     marginTop: Spacing.md,

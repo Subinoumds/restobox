@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Dimensions, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
@@ -11,6 +11,7 @@ import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { Button } from '../../components/ui/Button';
 import { FlashList } from '@shopify/flash-list';
 import { useAuth } from '../../contexts/AuthContext';
+import { useReviewAction } from '../../hooks/useReviewAction';
 
 const GRADES = [
   { title: 'Foodie Novice', icon: '🍽️', color: '#9CA3AF', min: 0, desc: 'Bienvenue ! Vous débutez votre aventure gastronomique.' },
@@ -24,9 +25,12 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams();
-  const { user } = useAuth();
+  const { user, blockedIds } = useAuth();
+  const { showOptions } = useReviewAction();
   const queryClient = useQueryClient();
   const [avatarError, setAvatarError] = useState(false);
+  
+  const isBlocked = blockedIds.includes(id as string);
 
   // Fetch Profile
   const { data: profile, isLoading: loadingProfile } = useQuery({
@@ -200,13 +204,30 @@ export default function UserProfileScreen() {
           </Text>
           <Text style={styles.statLabel}>Note{'\n'}Moyenne</Text>
         </View>
+        
+        {user?.id !== profile.id && (
+          <TouchableOpacity 
+            style={{ padding: Spacing.sm }}
+            onPress={() => showOptions(undefined, profile.id, false)}
+          >
+            <MaterialIcons name="more-horiz" size={24} color={Colors.onSurfaceVariant} />
+          </TouchableOpacity>
+        )}
       </View>
       <Text style={[styles.sectionTitle, { marginLeft: Spacing.containerMargin, marginTop: Spacing.xl, marginBottom: Spacing.md }]}>Ses avis publics</Text>
     </View>
   );
 
   const renderEmpty = () => {
-    if (loadingVisits) return null;
+    if (isBlocked) {
+      return (
+        <View style={styles.emptyContainer}>
+          <MaterialIcons name="block" size={48} color={Colors.outlineVariant} />
+          <Text style={styles.emptyText}>Vous avez bloqué cet utilisateur. Ses avis sont masqués.</Text>
+        </View>
+      );
+    }
+
     return (
       <View style={styles.emptyContainer}>
         <MaterialIcons name="speaker-notes-off" size={48} color={Colors.outlineVariant} />
@@ -215,10 +236,12 @@ export default function UserProfileScreen() {
     );
   };
 
+  const listData = isBlocked ? [] : (loadingVisits ? [1, 2, 3] : (visits || []));
+
   return (
     <View style={styles.container}>
       <FlashList
-        data={loadingVisits ? [1, 2, 3] : (visits || [])}
+        data={listData}
         renderItem={({ item, index }: any) => {
           if (loadingVisits) {
             return (
@@ -251,6 +274,7 @@ export default function UserProfileScreen() {
                 style={styles.reviewCard}
                 onPress={() => router.push(`/restaurant/${(visit.restaurant as any)?.id}`)}
                 onLikePress={() => handleLike(visit.id, isLikedByMe)}
+                onOptionsPress={() => showOptions('review', visit.id, false)}
               />
             </View>
           );

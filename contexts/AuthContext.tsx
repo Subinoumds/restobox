@@ -12,6 +12,8 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ error: any }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  blockedIds: string[];
+  blockUser: (userId: string) => Promise<{ error: any }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -20,6 +22,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -42,6 +45,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fetchProfile(session.user.id);
       } else {
         setProfile(null);
+        setBlockedIds([]);
         setLoading(false);
       }
     });
@@ -59,6 +63,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (error) throw error;
       setProfile(data as Profile);
+
+      // Fetch blocks
+      const { data: blocksData } = await supabase
+        .from('blocks')
+        .select('blocked_id')
+        .eq('blocker_id', userId);
+      
+      setBlockedIds(blocksData?.map(b => b.blocked_id) || []);
     } catch (error) {
       console.error('Error fetching profile:', error);
     } finally {
@@ -91,6 +103,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = async () => {
     await supabase.auth.signOut();
     setProfile(null);
+    setBlockedIds([]);
+  };
+
+  const blockUser = async (userIdToBlock: string) => {
+    if (!user) return { error: new Error("Not logged in") };
+    
+    // Optimistic update
+    setBlockedIds(prev => [...prev, userIdToBlock]);
+
+    const { error } = await supabase
+      .from('blocks')
+      .insert({ blocker_id: user.id, blocked_id: userIdToBlock });
+
+    if (error) {
+      // Revert on error
+      setBlockedIds(prev => prev.filter(id => id !== userIdToBlock));
+      console.error("Error blocking user:", error);
+    }
+    return { error };
   };
 
   return (
@@ -104,6 +135,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signIn,
         signOut,
         refreshProfile,
+        blockedIds,
+        blockUser,
       }}
     >
       {children}

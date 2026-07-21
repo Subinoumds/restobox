@@ -449,3 +449,45 @@ create policy "Users can insert their own likes"
 create policy "Users can delete their own likes"
   on public.likes for delete
   using (auth.uid() = user_id);
+
+-- ============================================================
+-- 11. REPORTS & BLOCKS (UGC COMPLIANCE)
+-- ============================================================
+
+create table public.blocks (
+  id uuid default gen_random_uuid() primary key,
+  blocker_id uuid references public.profiles(id) on delete cascade not null,
+  blocked_id uuid references public.profiles(id) on delete cascade not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  unique(blocker_id, blocked_id)
+);
+
+alter table public.blocks enable row level security;
+
+create policy "Users can see blocks they created"
+  on public.blocks for select
+  using (auth.uid() = blocker_id);
+
+create policy "Users can insert their own blocks"
+  on public.blocks for insert
+  with check (auth.uid() = blocker_id);
+
+create policy "Users can delete their own blocks"
+  on public.blocks for delete
+  using (auth.uid() = blocker_id);
+
+create table public.reports (
+  id uuid default gen_random_uuid() primary key,
+  reporter_id uuid references public.profiles(id) on delete cascade not null,
+  reported_visit_id uuid references public.visits(id) on delete cascade,
+  reported_user_id uuid references public.profiles(id) on delete cascade,
+  reason text not null,
+  status text default 'pending' not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.reports enable row level security;
+
+create policy "Users can insert their own reports"
+  on public.reports for insert
+  with check (auth.uid() = reporter_id);

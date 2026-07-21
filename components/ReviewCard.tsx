@@ -24,6 +24,7 @@ export interface ReviewCardProps {
   onPress?: () => void;
   onUserPress?: () => void;
   onLikePress?: () => void;
+  onOptionsPress?: () => void;
 }
 
 export function ReviewCard({
@@ -42,6 +43,7 @@ export function ReviewCard({
   onPress,
   onUserPress,
   onLikePress,
+  onOptionsPress,
 }: ReviewCardProps) {
   const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -130,13 +132,23 @@ export function ReviewCard({
               <Text style={styles.timeAgo}>{timeAgo}</Text>
             </View>
           </View>
-          
-          {status === 'valide' && (
-            <Badge variant="verified" label="Ticket validé" />
-          )}
-          {status === 'en_attente' && (
-            <Badge variant="pending" label="En attente" />
-          )}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+            {status === 'valide' && (
+              <Badge variant="verified" label="Ticket validé" />
+            )}
+            {status === 'en_attente' && (
+              <Badge variant="pending" label="En attente" />
+            )}
+            {onOptionsPress && (
+              <TouchableOpacity 
+                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOptionsPress(); }} 
+                style={{ padding: 4 }}
+                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+              >
+                <MaterialIcons name="more-horiz" size={20} color={Colors.onSurfaceVariant} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         {/* Content */}

@@ -11,12 +11,14 @@ import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { StarRating } from '../../components/ui/StarRating';
 import { Button } from '../../components/ui/Button';
 import { useAuth } from '../../contexts/AuthContext';
+import { useReviewAction } from '../../hooks/useReviewAction';
 
 const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
 
 export default function RestaurantDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, blockedIds } = useAuth();
+  const { showOptions } = useReviewAction();
   const queryClient = useQueryClient();
 
   // Fetch restaurant details from Google Places
@@ -295,7 +297,10 @@ export default function RestaurantDetailScreen() {
                 <ReviewSkeleton />
               </View>
             ) : communityReviews.length > 0 ? (
-              communityReviews.map((item: any) => {
+              communityReviews
+                .filter((r: any) => !blockedIds.includes(r.profile?.id))
+                .slice(0, 3)
+                .map((item: any) => {
                 const likesCount = item.likes?.length || 0;
                 const isLikedByMe = item.likes?.some((l: any) => l.user_id === user?.id);
 
@@ -320,6 +325,7 @@ export default function RestaurantDetailScreen() {
                       }
                     }}
                     onLikePress={() => handleLike(item.id, isLikedByMe)}
+                    onOptionsPress={() => showOptions(item.id, (item.profile as any)?.id, item.is_anonymous)}
                   />
                 );
               })

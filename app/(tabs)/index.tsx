@@ -11,11 +11,13 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { router } from 'expo-router';
 import * as Location from 'expo-location';
+import { useReviewAction } from '../../hooks/useReviewAction';
 
 const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
 
 export default function FeedScreen() {
-  const { profile, session } = useAuth();
+  const { profile, session, blockedIds } = useAuth();
+  const { showOptions } = useReviewAction();
   const queryClient = useQueryClient();
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
 
@@ -88,9 +90,15 @@ export default function FeedScreen() {
         .limit(5);
         
       if (error) throw error;
-      return data;
+      return data || [];
     },
+    enabled: !!session,
   });
+
+  const filteredActivity = React.useMemo(() => {
+    if (!activity) return [];
+    return activity.filter((item: any) => !blockedIds.includes((item.profile as any)?.id));
+  }, [activity, blockedIds]);
 
   const formatTimeAgo = (dateStr: string) => {
     const now = new Date();
@@ -198,7 +206,7 @@ export default function FeedScreen() {
         </View>
       ) : (
         <FlashList
-          data={activity || []}
+          data={filteredActivity}
           renderItem={({ item }: any) => {
             const likesCount = item.likes?.length || 0;
             const isLikedByMe = item.likes?.some((l: any) => l.user_id === profile?.id);
@@ -224,6 +232,7 @@ export default function FeedScreen() {
                   }
                 }}
                 onLikePress={() => handleLike(item.id, isLikedByMe)}
+                onOptionsPress={() => showOptions(item.id, (item.profile as any)?.id, item.is_anonymous)}
               />
             );
           }}

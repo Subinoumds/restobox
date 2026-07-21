@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { FlashList } from '@shopify/flash-list';
 import { useAuth } from '../../contexts/AuthContext';
+import { useReviewAction } from '../../hooks/useReviewAction';
 
 type SortOption = 'recent' | 'best' | 'worst';
 
@@ -23,7 +24,8 @@ const SORT_OPTIONS: { key: SortOption; label: string; icon: string }[] = [
 export default function AllReviewsScreen() {
   const { googlePlaceId, restaurantName } = useLocalSearchParams<{ googlePlaceId: string; restaurantName: string }>();
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, blockedIds } = useAuth();
+  const { showOptions } = useReviewAction();
   const queryClient = useQueryClient();
   const listRef = useRef<any>(null);
   const [sortBy, setSortBy] = useState<SortOption>('recent');
@@ -209,10 +211,11 @@ export default function AllReviewsScreen() {
     if (isLoading) {
       arr.push({ id: 'skel_1', type: 'skeleton' }, { id: 'skel_2', type: 'skeleton' }, { id: 'skel_3', type: 'skeleton' });
     } else {
-      arr.push(...reviews.map((r: any) => ({ ...r, type: 'review' })));
+      const filteredReviews = reviews.filter((r: any) => !blockedIds.includes(r.profile?.id));
+      arr.push(...filteredReviews.map((r: any) => ({ ...r, type: 'review' })));
     }
     return arr;
-  }, [avg, isLoading, reviews]);
+  }, [avg, isLoading, reviews, blockedIds]);
 
   const stickyIndex = avg != null ? 1 : 0;
 
@@ -277,11 +280,12 @@ export default function AllReviewsScreen() {
                 isLikedByMe={isLikedByMe}
                 style={styles.reviewCard}
                 onUserPress={() => {
-                  if (item.visibility !== 'anonyme' && !item.is_anonymous && (item.profile as any)?.id) {
-                    router.push(`/user/${(item.profile as any).id}`);
+                  if (item.profile?.id) {
+                    router.push(`/user/${item.profile.id}`);
                   }
                 }}
                 onLikePress={() => handleLike(item.id, isLikedByMe)}
+                onOptionsPress={() => showOptions(item.id, item.profile?.id, item.is_anonymous)}
               />
             );
           }}

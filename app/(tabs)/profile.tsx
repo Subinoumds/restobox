@@ -1,19 +1,18 @@
-import React, { useState, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
-import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../../constants/Colors';
-import { useAuth } from '../../contexts/AuthContext';
-import { Button } from '../../components/ui/Button';
-import { MaterialIcons, Ionicons } from '@expo/vector-icons';
-import { GooglePlacesAutocomplete, GooglePlacesAutocompleteRef } from 'react-native-google-places-autocomplete';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '../../lib/supabase';
-import * as Haptics from 'expo-haptics';
-import { useAlert } from '../../contexts/AlertContext';
-import { ActivityIndicator, LogBox } from 'react-native';
 import { decode } from 'base64-arraybuffer';
+import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { router } from 'expo-router';
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, LogBox, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { GooglePlacesAutocomplete, GooglePlacesAutocompleteRef } from 'react-native-google-places-autocomplete';
+import { Button } from '../../components/ui/Button';
+import { BorderRadius, Colors, Fonts, FontSizes, Shadows, Spacing } from '../../constants/Colors';
+import { useAlert } from '../../contexts/AlertContext';
+import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 
 LogBox.ignoreLogs(['VirtualizedLists should never be nested']);
 
@@ -30,7 +29,7 @@ export default function ProfileScreen() {
   const queryClient = useQueryClient();
   const [showGradesModal, setShowGradesModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
-  
+
   const [editPseudo, setEditPseudo] = useState('');
   const [editCity, setEditCity] = useState('');
   const [isCitySelected, setIsCitySelected] = useState(true);
@@ -49,15 +48,15 @@ export default function ProfileScreen() {
     queryKey: ['user-stats', profile?.id],
     queryFn: async () => {
       if (!profile?.id) return null;
-      
+
       const { data, error } = await supabase
         .from('v_cumulative_rankings')
         .select('*')
         .eq('user_id', profile.id)
         .single();
-        
+
       if (error && error.code !== 'PGRST116') throw error;
-      
+
       return data || { total_distinct_restaurants: 0, total_cities: 0, avg_rating_given: 0 };
     },
     enabled: !!profile?.id,
@@ -107,7 +106,7 @@ export default function ProfileScreen() {
 
   const saveProfile = async () => {
     if (!profile) return;
-    
+
     if (!editCity.trim() || !isCitySelected) {
       showAlert('Erreur', 'Veuillez sélectionner une ville valide depuis la liste des suggestions.');
       return;
@@ -217,7 +216,7 @@ export default function ProfileScreen() {
 
   return (
     <>
-      <ScrollView 
+      <ScrollView
         style={styles.container}
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} />}
@@ -225,11 +224,11 @@ export default function ProfileScreen() {
         <View style={styles.header}>
           <TouchableOpacity onPress={changeAvatar} style={styles.avatarContainer} disabled={isUploadingAvatar}>
             {profile.avatar_url && !avatarError ? (
-              <Image 
-                source={{ uri: profile.avatar_url }} 
-                style={styles.avatar} 
-                contentFit="cover" 
-                transition={200} 
+              <Image
+                source={{ uri: profile.avatar_url }}
+                style={styles.avatar}
+                contentFit="cover"
+                transition={200}
                 onError={() => setAvatarError(true)}
               />
             ) : (
@@ -237,7 +236,7 @@ export default function ProfileScreen() {
                 <Text style={styles.avatarInitial}>{profile.pseudo.charAt(0).toUpperCase()}</Text>
               </View>
             )}
-            
+
             {isUploadingAvatar ? (
               <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.6)', borderRadius: 45, justifyContent: 'center', alignItems: 'center' }]}>
                 <ActivityIndicator size="small" color={Colors.primary} />
@@ -250,7 +249,7 @@ export default function ProfileScreen() {
           </TouchableOpacity>
 
           <Text style={styles.pseudo}>{profile.pseudo}</Text>
-          
+
           <TouchableOpacity
             style={[styles.gradeBadge, { backgroundColor: currentGrade.color + '18', borderColor: currentGrade.color + '40' }]}
             onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowGradesModal(true); }}
@@ -366,6 +365,26 @@ export default function ProfileScreen() {
             </View>
             <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
           </TouchableOpacity>
+
+          <TouchableOpacity style={styles.menuItem} onPress={() => Linking.openURL('https://miamboxd.netlify.app/')}>
+            <View style={styles.menuItemLeft}>
+              <View style={[styles.iconContainer, { backgroundColor: Colors.surfaceContainerHigh }]}>
+                <MaterialIcons name="gavel" size={20} color={Colors.onSurfaceVariant} />
+              </View>
+              <Text style={styles.menuItemText}>Conditions d'Utilisation</Text>
+            </View>
+            <MaterialIcons name="open-in-new" size={20} color={Colors.outline} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.menuItem} onPress={() => Linking.openURL('https://miamboxd.netlify.app/')}>
+            <View style={styles.menuItemLeft}>
+              <View style={[styles.iconContainer, { backgroundColor: Colors.surfaceContainerHigh }]}>
+                <MaterialIcons name="privacy-tip" size={20} color={Colors.onSurfaceVariant} />
+              </View>
+              <Text style={styles.menuItemText}>Politique de Confidentialité</Text>
+            </View>
+            <MaterialIcons name="open-in-new" size={20} color={Colors.outline} />
+          </TouchableOpacity>
         </View>
 
         <View style={styles.footer}>
@@ -409,7 +428,7 @@ export default function ProfileScreen() {
       </Modal>
 
       <Modal visible={showEditModal} animationType="slide" transparent>
-        <KeyboardAvoidingView 
+        <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalOverlay}
         >
@@ -423,74 +442,74 @@ export default function ProfileScreen() {
 
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>Pseudo</Text>
-              <TextInput
-                style={styles.formInput}
-                value={editPseudo}
-                onChangeText={setEditPseudo}
-                placeholder="Votre pseudo"
-                placeholderTextColor={Colors.onSurfaceVariant}
-              />
-            </View>
-
-            <View style={[styles.formGroup, { zIndex: 1000 }]}>
-              <Text style={styles.formLabel}>Ville principale</Text>
-              <GooglePlacesAutocomplete
-                ref={cityAutocompleteRef}
-                placeholder="Ex: Angers, Paris..."
-                onPress={(data, details = null) => {
-                  setEditCity(data.description);
-                  setIsCitySelected(true);
-                }}
-                textInputProps={{
-                  onChangeText: (text) => {
-                    setEditCity(text);
-                    setIsCitySelected(false);
-                  },
-                  placeholderTextColor: Colors.onSurfaceVariant,
-                }}
-                query={{
-                  key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
-                  language: 'fr',
-                  types: '(cities)',
-                  components: 'country:fr',
-                }}
-                styles={{
-                  textInput: [styles.formInput, { marginBottom: 0 }],
-                  container: { flex: 0 },
-                  listView: { position: 'absolute', top: 52, zIndex: 1000, width: '100%', backgroundColor: Colors.surfaceContainerLowest, elevation: 5, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border }
-                }}
-                fetchDetails={false}
-                enablePoweredByContainer={false}
-                keyboardShouldPersistTaps="handled"
-                keepResultsAfterBlur={true}
-              />
-              {!isCitySelected && editCity.length > 0 && (
-                <Text style={{ color: Colors.error, fontSize: FontSizes.labelMd.fontSize, marginTop: 4 }}>
-                  Veuillez sélectionner une ville dans la liste.
-                </Text>
-              )}
-            </View>
-
-            <View style={[styles.formGroup, { zIndex: 1 }]}>
-              <Text style={styles.formLabel}>Visibilité</Text>
-              <View style={styles.visibilityRow}>
-                <TouchableOpacity
-                  style={[styles.visibilityOption, editIsPublic && styles.visibilityOptionActive]}
-                  onPress={() => setEditIsPublic(true)}
-                >
-                  <MaterialIcons name="public" size={18} color={editIsPublic ? Colors.onPrimary : Colors.onSurfaceVariant} />
-                  <Text style={[styles.visibilityText, editIsPublic && styles.visibilityTextActive]}>Public</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.visibilityOption, !editIsPublic && styles.visibilityOptionActive]}
-                  onPress={() => setEditIsPublic(false)}
-                >
-                  <MaterialIcons name="visibility-off" size={18} color={!editIsPublic ? Colors.onPrimary : Colors.onSurfaceVariant} />
-                  <Text style={[styles.visibilityText, !editIsPublic && styles.visibilityTextActive]}>Privé</Text>
-                </TouchableOpacity>
+                <Text style={styles.formLabel}>Pseudo</Text>
+                <TextInput
+                  style={styles.formInput}
+                  value={editPseudo}
+                  onChangeText={setEditPseudo}
+                  placeholder="Votre pseudo"
+                  placeholderTextColor={Colors.onSurfaceVariant}
+                />
               </View>
-            </View>
+
+              <View style={[styles.formGroup, { zIndex: 1000 }]}>
+                <Text style={styles.formLabel}>Ville principale</Text>
+                <GooglePlacesAutocomplete
+                  ref={cityAutocompleteRef}
+                  placeholder="Ex: Angers, Paris..."
+                  onPress={(data, details = null) => {
+                    setEditCity(data.description);
+                    setIsCitySelected(true);
+                  }}
+                  textInputProps={{
+                    onChangeText: (text) => {
+                      setEditCity(text);
+                      setIsCitySelected(false);
+                    },
+                    placeholderTextColor: Colors.onSurfaceVariant,
+                  }}
+                  query={{
+                    key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
+                    language: 'fr',
+                    types: '(cities)',
+                    components: 'country:fr',
+                  }}
+                  styles={{
+                    textInput: [styles.formInput, { marginBottom: 0 }],
+                    container: { flex: 0 },
+                    listView: { position: 'absolute', top: 52, zIndex: 1000, width: '100%', backgroundColor: Colors.surfaceContainerLowest, elevation: 5, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border }
+                  }}
+                  fetchDetails={false}
+                  enablePoweredByContainer={false}
+                  keyboardShouldPersistTaps="handled"
+                  keepResultsAfterBlur={true}
+                />
+                {!isCitySelected && editCity.length > 0 && (
+                  <Text style={{ color: Colors.error, fontSize: FontSizes.labelMd.fontSize, marginTop: 4 }}>
+                    Veuillez sélectionner une ville dans la liste.
+                  </Text>
+                )}
+              </View>
+
+              <View style={[styles.formGroup, { zIndex: 1 }]}>
+                <Text style={styles.formLabel}>Visibilité</Text>
+                <View style={styles.visibilityRow}>
+                  <TouchableOpacity
+                    style={[styles.visibilityOption, editIsPublic && styles.visibilityOptionActive]}
+                    onPress={() => setEditIsPublic(true)}
+                  >
+                    <MaterialIcons name="public" size={18} color={editIsPublic ? Colors.onPrimary : Colors.onSurfaceVariant} />
+                    <Text style={[styles.visibilityText, editIsPublic && styles.visibilityTextActive]}>Public</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.visibilityOption, !editIsPublic && styles.visibilityOptionActive]}
+                    onPress={() => setEditIsPublic(false)}
+                  >
+                    <MaterialIcons name="visibility-off" size={18} color={!editIsPublic ? Colors.onPrimary : Colors.onSurfaceVariant} />
+                    <Text style={[styles.visibilityText, !editIsPublic && styles.visibilityTextActive]}>Privé</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
 
               <Button title="Enregistrer" onPress={saveProfile} loading={isSaving} fullWidth style={{ marginTop: Spacing.md }} />
             </ScrollView>
@@ -520,7 +539,7 @@ export default function ProfileScreen() {
             <View style={styles.alertBox}>
               <Text style={styles.alertTitle}>Confirmation finale</Text>
               <Text style={styles.alertMessage}>Veuillez taper "Confirmer" ci-dessous pour supprimer définitivement votre compte.</Text>
-              
+
               <TextInput
                 style={[styles.formInput, { width: '100%', marginBottom: Spacing.lg, textAlign: 'center' }]}
                 value={deleteConfirmationText}
@@ -531,12 +550,12 @@ export default function ProfileScreen() {
 
               <View style={styles.alertButtons}>
                 <Button title="Annuler" variant="outline" onPress={() => { setShowDeleteModal2(false); setDeleteConfirmationText(''); }} style={{ flex: 1 }} />
-                <Button 
-                  title="Supprimer" 
-                  onPress={handleDeleteAccount} 
+                <Button
+                  title="Supprimer"
+                  onPress={handleDeleteAccount}
                   loading={isDeleting}
                   disabled={deleteConfirmationText !== 'Confirmer'}
-                  style={{ flex: 1, backgroundColor: deleteConfirmationText === 'Confirmer' ? Colors.error : Colors.onSurfaceVariant }} 
+                  style={{ flex: 1, backgroundColor: deleteConfirmationText === 'Confirmer' ? Colors.error : Colors.onSurfaceVariant }}
                 />
               </View>
             </View>
@@ -607,7 +626,7 @@ const styles = StyleSheet.create({
   },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.md },
   modalTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.onSurface },
-  
+
   gradesList: { flex: 1 },
   gradeRow: {
     flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md,

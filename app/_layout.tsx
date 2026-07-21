@@ -15,7 +15,9 @@ import { AlertProvider } from '../contexts/AlertContext';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Colors } from '../constants/Colors';
-import { View } from 'react-native';
+import { View, LogBox } from 'react-native';
+
+LogBox.ignoreLogs(['VirtualizedLists should never be nested']);
 
 export {
   // Catch any errors thrown by the Layout component.

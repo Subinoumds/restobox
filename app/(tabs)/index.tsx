@@ -6,7 +6,7 @@ import { RestaurantCard } from '../../components/RestaurantCard';
 import { ReviewCard } from '../../components/ReviewCard';
 import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { router } from 'expo-router';
@@ -15,7 +15,8 @@ import * as Location from 'expo-location';
 const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
 
 export default function FeedScreen() {
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
+  const queryClient = useQueryClient();
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
 
   // Get user location
@@ -78,7 +79,8 @@ export default function FeedScreen() {
         .select(`
           id, rating, review_text, food_photo_url, created_at, status, visibility, is_anonymous,
           restaurant:restaurants(id, name, google_place_id),
-          profile:profiles(id, pseudo, avatar_url)
+          profile:profiles(id, pseudo, avatar_url),
+          likes(user_id)
         `)
         .eq('status', 'valide')
         .eq('visibility', 'public')
@@ -102,6 +104,36 @@ export default function FeedScreen() {
     if (diffDays === 1) return 'Hier';
     if (diffDays < 7) return `Il y a ${diffDays} jours`;
     return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  };
+
+  const handleLike = async (visitId: string, isCurrentlyLiked: boolean) => {
+    if (!profile) return;
+    
+    // Optimistic update
+    queryClient.setQueryData(['recent-activity'], (oldData: any[]) => {
+      if (!oldData) return oldData;
+      return oldData.map(visit => {
+        if (visit.id === visitId) {
+          const newLikes = isCurrentlyLiked 
+            ? visit.likes.filter((l: any) => l.user_id !== profile.id)
+            : [...(visit.likes || []), { user_id: profile.id }];
+          return { ...visit, likes: newLikes };
+        }
+        return visit;
+      });
+    });
+
+    try {
+      if (isCurrentlyLiked) {
+        await supabase.from('likes').delete().match({ visit_id: visitId, user_id: profile.id });
+      } else {
+        await supabase.from('likes').insert({ visit_id: visitId, user_id: profile.id });
+      }
+    } catch (error) {
+      console.error('Error toggling like:', error);
+      // Revert on error
+      refetch();
+    }
   };
 
   const isRefreshing = loadingActivity || loadingNearby;
@@ -167,26 +199,34 @@ export default function FeedScreen() {
       ) : (
         <FlashList
           data={activity || []}
-          renderItem={({ item }: any) => (
-            <ReviewCard
-              userName={(item.profile as any)?.pseudo || 'Anonyme'}
-              userAvatar={(item.profile as any)?.avatar_url}
-              timeAgo={formatTimeAgo(item.created_at)}
-              status={item.status as any}
-              photoUrl={item.food_photo_url || ''}
-              restaurantName={(item.restaurant as any)?.name || 'Restaurant'}
-              rating={Number(item.rating)}
-              reviewText={item.review_text}
-              isAnonymous={item.is_anonymous}
-              style={styles.reviewCard}
-              onUserPress={() => {
-                const profileId = (item.profile as any)?.id;
-                if (profileId) {
-                  router.push(`/user/${profileId}`);
-                }
-              }}
-            />
-          )}
+          renderItem={({ item }: any) => {
+            const likesCount = item.likes?.length || 0;
+            const isLikedByMe = item.likes?.some((l: any) => l.user_id === profile?.id);
+
+            return (
+              <ReviewCard
+                userName={(item.profile as any)?.pseudo || 'Anonyme'}
+                userAvatar={(item.profile as any)?.avatar_url}
+                timeAgo={formatTimeAgo(item.created_at)}
+                status={item.status as any}
+                photoUrl={item.food_photo_url || ''}
+                restaurantName={(item.restaurant as any)?.name || 'Restaurant'}
+                rating={Number(item.rating)}
+                reviewText={item.review_text}
+                isAnonymous={item.is_anonymous}
+                likesCount={likesCount}
+                isLikedByMe={isLikedByMe}
+                style={styles.reviewCard}
+                onUserPress={() => {
+                  const profileId = (item.profile as any)?.id;
+                  if (profileId) {
+                    router.push(`/user/${profileId}`);
+                  }
+                }}
+                onLikePress={() => handleLike(item.id, isLikedByMe)}
+              />
+            );
+          }}
           ListHeaderComponent={renderHeader}
           ListEmptyComponent={renderEmpty}
           contentContainerStyle={{ paddingBottom: 100 }}

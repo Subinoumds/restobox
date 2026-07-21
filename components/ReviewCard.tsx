@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ViewStyle, TouchableOpacity, Modal, SafeAreaView } from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
+import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming } from 'react-native-reanimated';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../constants/Colors';
 import { StarRating } from './ui/StarRating';
 import { Badge } from './ui/Badge';
@@ -17,9 +18,12 @@ export interface ReviewCardProps {
   rating: number;
   reviewText?: string | null;
   isAnonymous?: boolean;
+  likesCount?: number;
+  isLikedByMe?: boolean;
   style?: ViewStyle;
   onPress?: () => void;
   onUserPress?: () => void;
+  onLikePress?: () => void;
 }
 
 export function ReviewCard({
@@ -32,9 +36,12 @@ export function ReviewCard({
   rating,
   reviewText,
   isAnonymous,
+  likesCount = 0,
+  isLikedByMe = false,
   style,
   onPress,
   onUserPress,
+  onLikePress,
 }: ReviewCardProps) {
   const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -53,6 +60,20 @@ export function ReviewCard({
   const handlePhotoPress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setIsPhotoModalVisible(true);
+  };
+
+  const scale = useSharedValue(1);
+  const heartStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  const handleLikePress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    scale.value = withSequence(
+      withTiming(1.3, { duration: 100 }),
+      withTiming(1, { duration: 100 })
+    );
+    if (onLikePress) onLikePress();
   };
 
   return (
@@ -128,6 +149,28 @@ export function ReviewCard({
                 transition={300}
                 contentFit="cover"
               />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Interaction Bar */}
+        {(likesCount !== undefined || onLikePress) && (
+          <View style={styles.interactionBar}>
+            <TouchableOpacity 
+              style={styles.likeButton} 
+              onPress={handleLikePress}
+              activeOpacity={0.7}
+            >
+              <Animated.View style={heartStyle}>
+                <MaterialIcons 
+                  name={isLikedByMe ? "favorite" : "favorite-border"} 
+                  size={24} 
+                  color={isLikedByMe ? Colors.error : Colors.onSurfaceVariant} 
+                />
+              </Animated.View>
+              <Text style={[styles.likeCount, isLikedByMe && styles.likeCountActive]}>
+                {likesCount}
+              </Text>
             </TouchableOpacity>
           </View>
         )}
@@ -271,5 +314,25 @@ const styles = StyleSheet.create({
   fullScreenImage: {
     width: '100%',
     height: '100%',
+  },
+  interactionBar: {
+    flexDirection: 'row',
+    padding: Spacing.md,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  likeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  likeCount: {
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: FontSizes.bodyMd.fontSize,
+    color: Colors.onSurfaceVariant,
+  },
+  likeCountActive: {
+    color: Colors.error,
   },
 });

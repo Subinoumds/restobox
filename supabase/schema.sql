@@ -424,3 +424,28 @@ begin
   delete from auth.users where id = auth.uid();
 end;
 $$;
+
+-- ============================================================
+-- 10. LIKES SYSTEM
+-- ============================================================
+create table public.likes (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references public.profiles(id) on delete cascade not null,
+  visit_id uuid references public.visits(id) on delete cascade not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  unique(user_id, visit_id)
+);
+
+alter table public.likes enable row level security;
+
+create policy "Users can see all likes"
+  on public.likes for select
+  using (true);
+
+create policy "Users can insert their own likes"
+  on public.likes for insert
+  with check (auth.uid() = user_id);
+
+create policy "Users can delete their own likes"
+  on public.likes for delete
+  using (auth.uid() = user_id);

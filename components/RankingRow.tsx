@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   },
   scoreText: {
     fontFamily: Fonts.heading,
-    fontSize: FontSizes.titleLg.fontSize,
+    fontSize: 18,
     color: Colors.onSurface,
   },
 });

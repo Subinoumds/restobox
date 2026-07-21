@@ -1,23 +1,27 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, LogBox } from 'react-native';
+
+LogBox.ignoreLogs(['VirtualizedLists should never be nested']);
 import { Link, router } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
 import { Button } from '../../components/ui/Button';
+import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
 
 export default function RegisterScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pseudo, setPseudo] = useState('');
   const [mainCity, setMainCity] = useState('');
+  const [isCitySelected, setIsCitySelected] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   
   const { signUp } = useAuth();
 
   const handleRegister = async () => {
-    if (!email || !password || !pseudo) {
-      setError('Veuillez remplir tous les champs obligatoires (*)');
+    if (!email || !password || !pseudo || !mainCity.trim() || !isCitySelected) {
+      setError('Veuillez remplir tous les champs obligatoires (*) et sélectionner une ville valide.');
       return;
     }
 
@@ -82,13 +86,36 @@ export default function RegisterScreen() {
             />
           </View>
 
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Ville principale (Optionnel)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ex: Paris"
-              value={mainCity}
-              onChangeText={setMainCity}
+          <View style={[styles.inputGroup, { zIndex: 1000 }]}>
+            <Text style={styles.label}>Ville principale *</Text>
+            <GooglePlacesAutocomplete
+              placeholder="Ex: Paris, Lyon..."
+              onPress={(data) => {
+                setMainCity(data.description);
+                setIsCitySelected(true);
+              }}
+              textInputProps={{
+                onChangeText: (text) => {
+                  setMainCity(text);
+                  setIsCitySelected(false);
+                },
+                placeholderTextColor: Colors.onSurfaceVariant,
+              }}
+              query={{
+                key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
+                language: 'fr',
+                types: '(cities)',
+                components: 'country:fr',
+              }}
+              styles={{
+                textInput: [styles.input, { marginBottom: 0 }],
+                container: { flex: 0 },
+                listView: { position: 'absolute', top: 52, zIndex: 1000, width: '100%', backgroundColor: Colors.surfaceContainerLowest, elevation: 5, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border }
+              }}
+              fetchDetails={false}
+              enablePoweredByContainer={false}
+              keyboardShouldPersistTaps="handled"
+              keepResultsAfterBlur={true}
             />
           </View>
 

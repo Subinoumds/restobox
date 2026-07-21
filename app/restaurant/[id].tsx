@@ -188,8 +188,8 @@ export default function RestaurantDetailScreen() {
               <Text style={styles.ratingCardLabel}>Note Google</Text>
               <View style={styles.ratingCardContent}>
                 <Text style={styles.ratingCardNumber}>{place.rating?.toFixed(1) || '—'}</Text>
-                <View>
-                  <StarRating rating={place.rating || 0} size={18} />
+                <View style={{ flex: 1, minWidth: 70 }}>
+                  <StarRating rating={place.rating || 0} size={14} />
                   <Text style={styles.ratingCardSubtext}>{place.user_ratings_total || 0} avis</Text>
                 </View>
               </View>
@@ -202,8 +202,8 @@ export default function RestaurantDetailScreen() {
                 <Text style={[styles.ratingCardNumber, { color: Colors.primary }]}>
                   {communityAvg != null ? communityAvg.toFixed(1) : '—'}
                 </Text>
-                <View>
-                  <StarRating rating={communityAvg || 0} size={18} />
+                <View style={{ flex: 1, minWidth: 70 }}>
+                  <StarRating rating={communityAvg || 0} size={14} />
                   <Text style={styles.ratingCardSubtext}>{communityCount} avis</Text>
                 </View>
               </View>
@@ -361,10 +361,10 @@ const styles = StyleSheet.create({
     color: Colors.onSurfaceVariant, marginBottom: Spacing.sm, textTransform: 'uppercase', letterSpacing: 0.5,
   },
   ratingCardContent: {
-    flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap'
   },
   ratingCardNumber: {
-    fontFamily: Fonts.heading, fontSize: 36, color: Colors.onSurface,
+    fontFamily: Fonts.heading, fontSize: 32, color: Colors.onSurface,
   },
   ratingCardSubtext: {
     fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize,

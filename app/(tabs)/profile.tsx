@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../../constants/Colors';
 import { useAuth } from '../../contexts/AuthContext';
@@ -11,7 +12,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import * as Haptics from 'expo-haptics';
 import { useAlert } from '../../contexts/AlertContext';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, LogBox } from 'react-native';
+
+LogBox.ignoreLogs(['VirtualizedLists should never be nested']);
 
 const GRADES = [
   { title: 'Foodie Novice', icon: '🍽️', color: '#9CA3AF', min: 0, desc: 'Bienvenue ! Vous débutez votre aventure gastronomique.' },
@@ -388,7 +391,8 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             </View>
 
-            <View style={styles.formGroup}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <View style={styles.formGroup}>
               <Text style={styles.formLabel}>Pseudo</Text>
               <TextInput
                 style={styles.formInput}
@@ -416,7 +420,7 @@ export default function ProfileScreen() {
                   placeholderTextColor: Colors.onSurfaceVariant,
                 }}
                 query={{
-                  key: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
+                  key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
                   language: 'fr',
                   types: '(cities)',
                   components: 'country:fr',
@@ -428,7 +432,14 @@ export default function ProfileScreen() {
                 }}
                 fetchDetails={false}
                 enablePoweredByContainer={false}
+                keyboardShouldPersistTaps="handled"
+                keepResultsAfterBlur={true}
               />
+              {!isCitySelected && editCity.length > 0 && (
+                <Text style={{ color: Colors.error, fontSize: FontSizes.labelMd.fontSize, marginTop: 4 }}>
+                  Veuillez sélectionner une ville dans la liste.
+                </Text>
+              )}
             </View>
 
             <View style={[styles.formGroup, { zIndex: 1 }]}>
@@ -451,7 +462,8 @@ export default function ProfileScreen() {
               </View>
             </View>
 
-            <Button title="Enregistrer" onPress={saveProfile} loading={isSaving} fullWidth style={{ marginTop: Spacing.md }} />
+              <Button title="Enregistrer" onPress={saveProfile} loading={isSaving} fullWidth style={{ marginTop: Spacing.md }} />
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </Modal>

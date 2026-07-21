@@ -220,7 +220,7 @@ export default function FeedScreen() {
           <Text style={styles.emptyText}>
             Vos abonnements n'ont encore rien publié.
           </Text>
-          <Text style={[styles.emptyText, { fontSize: FontSizes.bodySm.fontSize, marginTop: Spacing.xs }]}>
+          <Text style={[styles.emptyText, { fontSize: FontSizes.labelLg.fontSize, marginTop: Spacing.xs }]}>
             Utilisez la loupe en haut à droite pour trouver des amis !
           </Text>
         </View>

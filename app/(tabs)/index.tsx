@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, RefreshControl, ActivityIndicator } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { Colors, Fonts, FontSizes, Spacing } from '../../constants/Colors';
 import { RestaurantCard } from '../../components/RestaurantCard';
 import { ReviewCard } from '../../components/ReviewCard';
+import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -104,22 +106,21 @@ export default function FeedScreen() {
 
   const isRefreshing = loadingActivity || loadingNearby;
 
-  return (
-    <ScrollView 
-      style={styles.container}
-      contentContainerStyle={styles.scrollContent}
-      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refetch} colors={[Colors.primary]} />}
-    >
+  const renderHeader = () => (
+    <View style={{ paddingTop: 100 }}>
       {/* Nearby gems */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Pépites à proximité</Text>
         {loadingNearby ? (
           <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.lg }} />
         ) : nearbyRestos && nearbyRestos.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
-            {nearbyRestos.map((resto: any) => (
+          <FlashList
+            data={nearbyRestos}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.horizontalScroll}
+            renderItem={({ item: resto }: any) => (
               <RestaurantCard
-                key={resto.place_id}
                 name={resto.name}
                 rating={resto.rating}
                 priceLevel={resto.priceLevel}
@@ -127,8 +128,8 @@ export default function FeedScreen() {
                 onPress={() => router.push(`/restaurant/${resto.place_id}`)}
                 style={styles.restoCard}
               />
-            ))}
-          </ScrollView>
+            )}
+          />
         ) : (
           <View style={styles.emptySection}>
             <MaterialIcons name="explore" size={32} color={Colors.onSurfaceVariant} />
@@ -139,45 +140,61 @@ export default function FeedScreen() {
         )}
       </View>
 
-      {/* Recent activity */}
-      <View style={[styles.section, styles.lastSection]}>
-        <Text style={styles.sectionTitle}>Activité récente</Text>
-        <View style={styles.activityFeed}>
-          {loadingActivity ? (
-            <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.lg }} />
-          ) : activity && activity.length > 0 ? (
-            activity.map((item: any) => (
-              <ReviewCard
-                key={item.id}
-                userName={(item.profile as any)?.pseudo || 'Anonyme'}
-                userAvatar={(item.profile as any)?.avatar_url}
-                timeAgo={formatTimeAgo(item.created_at)}
-                status={item.status as any}
-                photoUrl={item.food_photo_url || ''}
-                restaurantName={(item.restaurant as any)?.name || 'Restaurant'}
-                rating={Number(item.rating)}
-                reviewText={item.review_text}
-                isAnonymous={item.is_anonymous}
-                style={styles.reviewCard}
-                onUserPress={() => {
-                  const profileId = (item.profile as any)?.id;
-                  if (profileId) {
-                    router.push(`/user/${profileId}`);
-                  }
-                }}
-              />
-            ))
-          ) : (
-            <View style={styles.emptySection}>
-              <MaterialIcons name="forum" size={32} color={Colors.onSurfaceVariant} />
-              <Text style={styles.emptyText}>
-                Aucune activité pour le moment. Soyez le premier à partager votre expérience !
-              </Text>
-            </View>
-          )}
+      <Text style={[styles.sectionTitle, { marginTop: Spacing.xl }]}>Activité récente</Text>
+    </View>
+  );
+
+  const renderEmpty = () => (
+    <View style={styles.emptySection}>
+      <MaterialIcons name="forum" size={32} color={Colors.onSurfaceVariant} />
+      <Text style={styles.emptyText}>
+        Aucune activité pour le moment. Soyez le premier à partager votre expérience !
+      </Text>
+    </View>
+  );
+
+  return (
+    <View style={styles.container}>
+      {loadingActivity ? (
+        <View style={{ flex: 1 }}>
+          {renderHeader()}
+          <View style={styles.activityFeed}>
+            <ReviewSkeleton />
+            <ReviewSkeleton />
+            <ReviewSkeleton />
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      ) : (
+        <FlashList
+          data={activity || []}
+          renderItem={({ item }: any) => (
+            <ReviewCard
+              userName={(item.profile as any)?.pseudo || 'Anonyme'}
+              userAvatar={(item.profile as any)?.avatar_url}
+              timeAgo={formatTimeAgo(item.created_at)}
+              status={item.status as any}
+              photoUrl={item.food_photo_url || ''}
+              restaurantName={(item.restaurant as any)?.name || 'Restaurant'}
+              rating={Number(item.rating)}
+              reviewText={item.review_text}
+              isAnonymous={item.is_anonymous}
+              style={styles.reviewCard}
+              onUserPress={() => {
+                const profileId = (item.profile as any)?.id;
+                if (profileId) {
+                  router.push(`/user/${profileId}`);
+                }
+              }}
+            />
+          )}
+          ListHeaderComponent={renderHeader}
+          ListEmptyComponent={renderEmpty}
+          contentContainerStyle={{ paddingBottom: 100 }}
+          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refetch} colors={[Colors.primary]} />}
+          ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
+        />
+      )}
+    </View>
   );
 }
 
@@ -186,10 +203,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.surfaceCream,
   },
-  scrollContent: {
-    paddingTop: 100,
-    paddingBottom: 100,
-  },
+
   section: {
     marginTop: Spacing.xl,
   },
@@ -212,10 +226,9 @@ const styles = StyleSheet.create({
   },
   activityFeed: {
     paddingHorizontal: Spacing.containerMargin,
-    gap: Spacing.lg,
   },
   reviewCard: {
-    marginBottom: Spacing.md,
+    marginHorizontal: Spacing.containerMargin,
   },
   emptySection: {
     alignItems: 'center',

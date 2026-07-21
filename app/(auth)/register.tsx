@@ -68,7 +68,7 @@ export default function RegisterScreen() {
     >
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Text style={styles.title}>Rejoindre GastroLog</Text>
+          <Text style={styles.title}>Rejoindre Miamboxd</Text>
           <Text style={styles.subtitle}>Créez votre profil pour commencer à noter vos restaurants.</Text>
         </View>
 

@@ -40,7 +40,7 @@ export default function LoginScreen() {
     >
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Text style={styles.title}>GastroLog</Text>
+          <Text style={styles.title}>Miamboxd</Text>
           <Text style={styles.subtitle}>Le carnet de bord de vos expériences culinaires.</Text>
         </View>
 

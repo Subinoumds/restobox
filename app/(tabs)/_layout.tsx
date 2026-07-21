@@ -74,7 +74,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'GastroLog',
+          title: 'Miamboxd',
           tabBarLabel: 'Feed',
           tabBarIcon: ({ color }) => <TabBarIcon name="dynamic-feed" color={color as string} />,
         }}

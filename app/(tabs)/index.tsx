@@ -212,14 +212,29 @@ export default function FeedScreen() {
     </View>
   );
 
-  const renderEmpty = () => (
-    <View style={styles.emptySection}>
-      <MaterialIcons name="forum" size={32} color={Colors.onSurfaceVariant} />
-      <Text style={styles.emptyText}>
-        Aucune activité pour le moment. Soyez le premier à partager votre expérience !
-      </Text>
-    </View>
-  );
+  const renderEmpty = () => {
+    if (feedMode === 'following') {
+      return (
+        <View style={styles.emptySection}>
+          <MaterialIcons name="people-outline" size={48} color={Colors.primary} style={{ marginBottom: Spacing.sm }} />
+          <Text style={styles.emptyText}>
+            Vos abonnements n'ont encore rien publié.
+          </Text>
+          <Text style={[styles.emptyText, { fontSize: FontSizes.bodySm.fontSize, marginTop: Spacing.xs }]}>
+            Utilisez la loupe en haut à droite pour trouver des amis !
+          </Text>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.emptySection}>
+        <MaterialIcons name="forum" size={48} color={Colors.primary} style={{ marginBottom: Spacing.sm }} />
+        <Text style={styles.emptyText}>
+          Aucune activité pour le moment. Soyez le premier à partager votre expérience !
+        </Text>
+      </View>
+    );
+  };
 
   return (
     <View style={styles.container}>

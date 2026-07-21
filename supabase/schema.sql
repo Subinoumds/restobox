@@ -39,11 +39,12 @@ language plpgsql
 security definer set search_path = ''
 as $$
 begin
-  insert into public.profiles (id, pseudo, avatar_url)
+  insert into public.profiles (id, pseudo, avatar_url, main_city)
   values (
     new.id,
     coalesce(new.raw_user_meta_data ->> 'pseudo', split_part(new.email, '@', 1)),
-    coalesce(new.raw_user_meta_data ->> 'avatar_url', null)
+    coalesce(new.raw_user_meta_data ->> 'avatar_url', null),
+    coalesce(new.raw_user_meta_data ->> 'main_city', null)
   );
   return new;
 end;

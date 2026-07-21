@@ -246,16 +246,15 @@ export default function UserProfileScreen() {
     if (isBlocked) {
       return (
         <View style={styles.emptyContainer}>
-          <MaterialIcons name="block" size={48} color={Colors.outlineVariant} />
+          <MaterialIcons name="block" size={48} color={Colors.error} style={{ marginBottom: Spacing.sm }} />
           <Text style={styles.emptyText}>Vous avez bloqué cet utilisateur. Ses avis sont masqués.</Text>
         </View>
       );
     }
-
     return (
       <View style={styles.emptyContainer}>
-        <MaterialIcons name="speaker-notes-off" size={48} color={Colors.outlineVariant} />
-        <Text style={styles.emptyText}>Cet utilisateur n'a aucun avis public.</Text>
+        <MaterialIcons name="local-dining" size={48} color={Colors.primary} style={{ marginBottom: Spacing.sm }} />
+        <Text style={styles.emptyText}>Aucun avis public pour le moment. Revenez plus tard !</Text>
       </View>
     );
   };

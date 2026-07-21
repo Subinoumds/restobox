@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet, ViewStyle, TouchableOpacity } from 'react-native';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../constants/Colors';
+import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 
 export interface RankingRowProps {
@@ -9,6 +9,7 @@ export interface RankingRowProps {
   restaurantName?: string;
   avatarUrl?: string | null;
   score: string | number;
+  reviewCount?: number;
   subtext?: string;
   isCurrentUser?: boolean;
   style?: ViewStyle;
@@ -21,6 +22,7 @@ export function RankingRow({
   restaurantName,
   avatarUrl,
   score,
+  reviewCount,
   subtext,
   isCurrentUser,
   style,
@@ -28,7 +30,59 @@ export function RankingRow({
 }: RankingRowProps) {
   const isPodium = rank <= 3;
   const displayName = userName || restaurantName || 'Anonyme';
-  
+  const isRestaurantPodium = isPodium && restaurantName !== undefined;
+
+  if (isRestaurantPodium) {
+    // Top 3 Restaurant Card UI
+    return (
+      <TouchableOpacity 
+        style={[styles.podiumCard, style]}
+        activeOpacity={onPress ? 0.8 : 1}
+        onPress={onPress}
+      >
+        <View style={[styles.podiumRankBar, (styles as any)[`podiumBarRank${rank}`]]}>
+          <Text style={styles.podiumRankText}>{rank}</Text>
+          {rank === 1 && <MaterialIcons name="emoji-events" size={16} color="#FFF" style={{marginTop: 4}} />}
+        </View>
+        
+        <View style={styles.podiumContent}>
+          <View style={styles.podiumTop}>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.podiumImage} />
+            ) : (
+              <View style={styles.podiumImagePlaceholder}>
+                <MaterialIcons name="restaurant" size={24} color={Colors.onSurfaceVariant} />
+              </View>
+            )}
+            <View style={styles.podiumTopInfo}>
+               <Text style={styles.podiumRestaurantName} numberOfLines={1}>{restaurantName}</Text>
+               <View style={styles.podiumLocationRow}>
+                 <MaterialIcons name="location-on" size={12} color={Colors.onSurfaceVariant} />
+                 <Text style={styles.podiumLocationText}>{subtext} • $$$$</Text> 
+               </View>
+            </View>
+          </View>
+          
+          <View style={styles.podiumBottom}>
+             <View style={styles.podiumBottomCol}>
+               <View style={styles.podiumScoreRow}>
+                 <Text style={styles.podiumScoreValue}>{score}</Text>
+                 <MaterialIcons name="star" size={16} color={Colors.star} style={{marginLeft: 4, marginTop: 2}} />
+               </View>
+               <Text style={styles.podiumBottomLabel}>Note Globale</Text>
+             </View>
+             <View style={styles.podiumDivider} />
+             <View style={styles.podiumBottomCol}>
+               <Text style={styles.podiumReviewCountValue}>{reviewCount || 0}</Text>
+               <Text style={styles.podiumBottomLabel}>Avis vérifiés</Text>
+             </View>
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  }
+
+  // Regular List Row UI (Users or Non-Podium Restaurants)
   return (
     <TouchableOpacity 
       style={[
@@ -54,17 +108,19 @@ export function RankingRow({
       </View>
 
       {/* Avatar or Placeholder */}
-      {userName !== undefined && (
-        <View style={styles.avatarContainer}>
-          {avatarUrl ? (
-            <Image source={{ uri: avatarUrl }} style={styles.avatar} />
-          ) : (
-            <View style={styles.avatarPlaceholder}>
+      <View style={styles.avatarContainer}>
+        {avatarUrl ? (
+          <Image source={{ uri: avatarUrl }} style={styles.avatar} />
+        ) : (
+          <View style={styles.avatarPlaceholder}>
+            {restaurantName ? (
+              <MaterialIcons name="restaurant" size={20} color={Colors.onSurfaceVariant} />
+            ) : (
               <Text style={styles.avatarInitial}>{displayName.charAt(0).toUpperCase()}</Text>
-            </View>
-          )}
-        </View>
-      )}
+            )}
+          </View>
+        )}
+      </View>
 
       {/* Main Info */}
       <View style={styles.infoContainer}>
@@ -181,5 +237,106 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.heading,
     fontSize: 18,
     color: Colors.onSurface,
+  },
+  podiumCard: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceContainerLowest,
+    marginHorizontal: Spacing.md,
+    marginBottom: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    overflow: 'hidden',
+    ...Shadows.card,
+  },
+  podiumRankBar: {
+    width: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+  },
+  podiumBarRank1: { backgroundColor: '#F4B400' },
+  podiumBarRank2: { backgroundColor: '#C0C0C0' },
+  podiumBarRank3: { backgroundColor: '#B87333' },
+  podiumRankText: {
+    fontFamily: Fonts.heading,
+    fontSize: 28,
+    color: '#FFFFFF',
+  },
+  podiumContent: {
+    flex: 1,
+    padding: Spacing.sm,
+    paddingLeft: Spacing.md,
+  },
+  podiumTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  podiumImage: {
+    width: 64,
+    height: 64,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.surfaceContainerHigh,
+  },
+  podiumImagePlaceholder: {
+    width: 64,
+    height: 64,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.surfaceContainerHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  podiumTopInfo: {
+    flex: 1,
+    marginLeft: Spacing.sm,
+  },
+  podiumRestaurantName: {
+    fontFamily: Fonts.heading,
+    fontSize: FontSizes.titleLg.fontSize,
+    color: Colors.onSurface,
+    marginBottom: 4,
+  },
+  podiumLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  podiumLocationText: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.bodyMd.fontSize,
+    color: Colors.onSurfaceVariant,
+    marginLeft: 4,
+  },
+  podiumBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: Spacing.xs,
+  },
+  podiumBottomCol: {
+    flex: 1,
+  },
+  podiumScoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  podiumScoreValue: {
+    fontFamily: Fonts.heading,
+    fontSize: 22,
+    color: Colors.star,
+  },
+  podiumReviewCountValue: {
+    fontFamily: Fonts.heading,
+    fontSize: 22,
+    color: Colors.onSurface,
+  },
+  podiumBottomLabel: {
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: FontSizes.labelMd.fontSize,
+    color: Colors.onSurfaceVariant,
+    marginTop: 2,
+  },
+  podiumDivider: {
+    width: 1,
+    height: '80%',
+    backgroundColor: Colors.outlineVariant,
+    marginHorizontal: Spacing.md,
   },
 });

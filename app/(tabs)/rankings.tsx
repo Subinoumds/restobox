@@ -175,8 +175,10 @@ export default function RankingsScreen() {
               key={item.id}
               rank={index + 1}
               restaurantName={item.name}
+              avatarUrl={item.photo_url}
               score={Number(item.avg_rating).toFixed(1)}
-              subtext={`${item.review_count} avis • ${item.city}`}
+              reviewCount={item.review_count || item.validated_review_count}
+              subtext={item.city}
               onPress={() => {
                 if (item.google_place_id) {
                   router.push(`/restaurant/${item.google_place_id}`);

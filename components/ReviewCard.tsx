@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ViewStyle, TouchableOpacity, Modal, SafeAreaView, Share } from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSequence, FadeInUp } from 'react-native-reanimated';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../constants/Colors';
 import { StarRating } from './ui/StarRating';
 import { Badge } from './ui/Badge';
@@ -72,8 +72,8 @@ export function ReviewCard({
   const handleLikePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     scale.value = withSequence(
-      withTiming(1.3, { duration: 100 }),
-      withTiming(1, { duration: 100 })
+      withTiming(1.2, { duration: 20 }),
+      withTiming(1, { duration: 20 })
     );
     if (onLikePress) onLikePress();
   };
@@ -95,7 +95,7 @@ export function ReviewCard({
   };
 
   return (
-    <>
+    <Animated.View entering={FadeInUp.duration(500).springify()}>
       <TouchableOpacity 
         style={[styles.card, style]} 
         activeOpacity={onPress ? 0.8 : 1}
@@ -239,7 +239,7 @@ export function ReviewCard({
           </SafeAreaView>
         </TouchableOpacity>
       </Modal>
-    </>
+    </Animated.View>
   );
 }
 

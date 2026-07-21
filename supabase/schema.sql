@@ -371,3 +371,17 @@ ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS food_photos text[];
 -- Run this in your Supabase dashboard to support anonymous reviews and private profiles
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_public boolean DEFAULT true;
 ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS is_anonymous boolean DEFAULT false;
+
+-- ============================================================
+-- 9. RPC FUNCTIONS
+-- ============================================================
+-- Allow users to delete their own account
+create or replace function public.delete_user()
+returns void
+language plpgsql
+security definer
+as $$
+begin
+  delete from auth.users where id = auth.uid();
+end;
+$$;

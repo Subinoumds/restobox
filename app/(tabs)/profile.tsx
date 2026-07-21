@@ -39,6 +39,10 @@ export default function ProfileScreen() {
   const [avatarError, setAvatarError] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [showDeleteModal1, setShowDeleteModal1] = useState(false);
+  const [showDeleteModal2, setShowDeleteModal2] = useState(false);
+  const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
   const { showAlert } = useAlert();
 
   const { data: stats, isLoading, refetch } = useQuery({
@@ -66,6 +70,23 @@ export default function ProfileScreen() {
       if (count >= GRADES[i].min) return { ...GRADES[i], index: i };
     }
     return { ...GRADES[0], index: 0 };
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmationText !== 'Confirmer') return;
+    try {
+      setIsDeleting(true);
+      const { error } = await supabase.rpc('delete_user');
+      if (error) throw error;
+      await signOut();
+      setShowDeleteModal2(false);
+      setDeleteConfirmationText('');
+      router.replace('/(auth)/login');
+    } catch (e: any) {
+      showAlert('Erreur', e.message || 'Impossible de supprimer le compte.');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const currentGrade = getCurrentGrade(visitCount);
@@ -307,6 +328,16 @@ export default function ProfileScreen() {
             </View>
             <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
           </TouchableOpacity>
+
+          <TouchableOpacity style={styles.menuItem} onPress={() => setShowDeleteModal1(true)}>
+            <View style={styles.menuItemLeft}>
+              <View style={[styles.iconContainer, { backgroundColor: Colors.error + '15' }]}>
+                <MaterialIcons name="delete-outline" size={20} color={Colors.error} />
+              </View>
+              <Text style={[styles.menuItemText, { color: Colors.error }]}>Supprimer mon compte</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={24} color={Colors.error} />
+          </TouchableOpacity>
         </View>
 
         {profile.is_admin && (
@@ -467,6 +498,52 @@ export default function ProfileScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* Delete Modal 1 */}
+      <Modal visible={showDeleteModal1} animationType="fade" transparent>
+        <View style={styles.alertOverlay}>
+          <View style={styles.alertBox}>
+            <MaterialIcons name="warning" size={48} color={Colors.error} style={{ marginBottom: Spacing.md }} />
+            <Text style={styles.alertTitle}>Supprimer mon compte</Text>
+            <Text style={styles.alertMessage}>Êtes-vous sûr de vouloir supprimer votre compte ? Cette action est irréversible et supprimera toutes vos données.</Text>
+            <View style={styles.alertButtons}>
+              <Button title="Annuler" variant="outline" onPress={() => setShowDeleteModal1(false)} style={{ flex: 1 }} />
+              <Button title="Oui, supprimer" onPress={() => { setShowDeleteModal1(false); setShowDeleteModal2(true); }} style={{ flex: 1, backgroundColor: Colors.error }} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete Modal 2 */}
+      <Modal visible={showDeleteModal2} animationType="fade" transparent>
+        <View style={styles.alertOverlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ width: '100%', alignItems: 'center' }}>
+            <View style={styles.alertBox}>
+              <Text style={styles.alertTitle}>Confirmation finale</Text>
+              <Text style={styles.alertMessage}>Veuillez taper "Confirmer" ci-dessous pour supprimer définitivement votre compte.</Text>
+              
+              <TextInput
+                style={[styles.formInput, { width: '100%', marginBottom: Spacing.lg, textAlign: 'center' }]}
+                value={deleteConfirmationText}
+                onChangeText={setDeleteConfirmationText}
+                placeholder="Confirmer"
+                autoCapitalize="none"
+              />
+
+              <View style={styles.alertButtons}>
+                <Button title="Annuler" variant="outline" onPress={() => { setShowDeleteModal2(false); setDeleteConfirmationText(''); }} style={{ flex: 1 }} />
+                <Button 
+                  title="Supprimer" 
+                  onPress={handleDeleteAccount} 
+                  loading={isDeleting}
+                  disabled={deleteConfirmationText !== 'Confirmer'}
+                  style={{ flex: 1, backgroundColor: deleteConfirmationText === 'Confirmer' ? Colors.error : Colors.onSurfaceVariant }} 
+                />
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
     </>
   );
 }
@@ -564,4 +641,10 @@ const styles = StyleSheet.create({
   visibilityOptionActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   visibilityText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurfaceVariant },
   visibilityTextActive: { color: Colors.onPrimary },
+
+  alertOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl },
+  alertBox: { width: '100%', backgroundColor: Colors.surfaceContainerLowest, borderRadius: BorderRadius.xl, padding: Spacing.xl, alignItems: 'center', ...Shadows.card },
+  alertTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.onSurface, marginBottom: Spacing.sm, textAlign: 'center' },
+  alertMessage: { fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurfaceVariant, textAlign: 'center', marginBottom: Spacing.xl },
+  alertButtons: { flexDirection: 'row', gap: Spacing.md, width: '100%' },
 });

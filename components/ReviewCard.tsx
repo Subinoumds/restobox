@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, StyleSheet, ViewStyle, TouchableOpacity } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ViewStyle, TouchableOpacity, Modal, SafeAreaView } from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../constants/Colors';
@@ -32,6 +32,8 @@ export function ReviewCard({
   style,
   onPress,
 }: ReviewCardProps) {
+  const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
+
   const handlePress = () => {
     if (onPress) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -39,69 +41,106 @@ export function ReviewCard({
     }
   };
 
+  const handlePhotoPress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setIsPhotoModalVisible(true);
+  };
+
   return (
-    <TouchableOpacity 
-      style={[styles.card, style]} 
-      activeOpacity={onPress ? 0.8 : 1}
-      onPress={onPress ? handlePress : undefined}
-    >
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.userInfo}>
-          {userAvatar ? (
-            <Image 
-              source={{ uri: userAvatar }} 
-              style={styles.avatar} 
-              transition={200}
-              contentFit="cover"
-            />
-          ) : (
-            <View style={styles.avatarPlaceholder}>
-              <Text style={styles.avatarInitial}>{userName.charAt(0).toUpperCase()}</Text>
+    <>
+      <TouchableOpacity 
+        style={[styles.card, style]} 
+        activeOpacity={onPress ? 0.8 : 1}
+        onPress={onPress ? handlePress : undefined}
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <View style={styles.userInfo}>
+            {userAvatar ? (
+              <Image 
+                source={{ uri: userAvatar }} 
+                style={styles.avatar} 
+                transition={200}
+                contentFit="cover"
+              />
+            ) : (
+              <View style={styles.avatarPlaceholder}>
+                <Text style={styles.avatarInitial}>{userName.charAt(0).toUpperCase()}</Text>
+              </View>
+            )}
+            <View>
+              <Text style={styles.userName}>{userName}</Text>
+              <Text style={styles.timeAgo}>{timeAgo}</Text>
             </View>
-          )}
-          <View>
-            <Text style={styles.userName}>{userName}</Text>
-            <Text style={styles.timeAgo}>{timeAgo}</Text>
           </View>
+          
+          {status === 'valide' && (
+            <Badge variant="verified" label="Ticket validé" />
+          )}
+          {status === 'en_attente' && (
+            <Badge variant="pending" label="En attente" />
+          )}
         </View>
-        
-        {status === 'valide' && (
-          <Badge variant="verified" label="Ticket validé" />
-        )}
-        {status === 'en_attente' && (
-          <Badge variant="pending" label="En attente" />
-        )}
-      </View>
 
-      {/* Photo */}
-      <View style={styles.imageContainer}>
+        {/* Content */}
+        <View style={styles.content}>
+          <Text style={styles.restaurantName} numberOfLines={1}>{restaurantName}</Text>
+          
+          <View style={styles.ratingContainer}>
+            <StarRating rating={rating} size={20} />
+            <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
+          </View>
+
+          {reviewText && (
+            <Text style={styles.reviewText} numberOfLines={3}>
+              {reviewText}
+            </Text>
+          )}
+        </View>
+
+        {/* Photo Small below review text */}
         {photoUrl && (
-          <Image 
-            source={{ uri: photoUrl }} 
-            style={styles.image} 
-            transition={300}
-            contentFit="cover"
-          />
+          <View style={styles.imageContainer}>
+            <TouchableOpacity onPress={handlePhotoPress} activeOpacity={0.8}>
+              <Image 
+                source={{ uri: photoUrl }} 
+                style={styles.smallImage} 
+                transition={300}
+                contentFit="cover"
+              />
+            </TouchableOpacity>
+          </View>
         )}
-      </View>
+      </TouchableOpacity>
 
-      {/* Content */}
-      <View style={styles.content}>
-        <Text style={styles.restaurantName} numberOfLines={1}>{restaurantName}</Text>
-        
-        <View style={styles.ratingContainer}>
-          <StarRating rating={rating} size={20} />
-          <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
-        </View>
-
-        {reviewText && (
-          <Text style={styles.reviewText} numberOfLines={3}>
-            {reviewText}
-          </Text>
-        )}
-      </View>
-    </TouchableOpacity>
+      {/* Fullscreen Photo Modal */}
+      <Modal
+        visible={isPhotoModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsPhotoModalVisible(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay} 
+          activeOpacity={1} 
+          onPress={() => setIsPhotoModalVisible(false)}
+        >
+          <SafeAreaView style={styles.modalSafeArea}>
+            <TouchableOpacity 
+              style={styles.closeModalButton} 
+              onPress={() => setIsPhotoModalVisible(false)}
+            >
+              <MaterialIcons name="close" size={28} color="#FFF" />
+            </TouchableOpacity>
+            <Image 
+              source={{ uri: photoUrl }} 
+              style={styles.fullScreenImage} 
+              contentFit="contain"
+            />
+          </SafeAreaView>
+        </TouchableOpacity>
+      </Modal>
+    </>
   );
 }
 
@@ -155,18 +194,9 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.labelMd.fontSize,
     color: Colors.onSurfaceVariant,
   },
-  imageContainer: {
-    paddingHorizontal: Spacing.md,
-  },
-  image: {
-    width: '100%',
-    aspectRatio: 4/5,
-    borderRadius: BorderRadius.md,
-    marginTop: Spacing.xs,
-    backgroundColor: Colors.surfaceContainer,
-  },
   content: {
     padding: Spacing.md,
+    paddingTop: Spacing.xs,
   },
   restaurantName: {
     fontFamily: Fonts.heading,
@@ -190,5 +220,36 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.bodyMd.fontSize,
     lineHeight: FontSizes.bodyMd.lineHeight,
     color: Colors.onSurfaceVariant,
+  },
+  imageContainer: {
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.md,
+  },
+  smallImage: {
+    width: 100,
+    height: 100,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.surfaceContainer,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalSafeArea: {
+    flex: 1,
+    width: '100%',
+  },
+  closeModalButton: {
+    position: 'absolute',
+    top: 40,
+    right: 20,
+    zIndex: 10,
+    padding: Spacing.sm,
+  },
+  fullScreenImage: {
+    width: '100%',
+    height: '100%',
   },
 });

@@ -316,10 +316,25 @@ $$;
 -- ============================================================
 -- 7. STORAGE BUCKETS (run in Supabase dashboard)
 -- ============================================================
--- Create these buckets in the Supabase dashboard:
--- 1. "receipts" — private bucket for ticket photos (only moderators access)
+-- 7. STORAGE BUCKETS (run in Supabase dashboard)
+-- ============================================================
+-- Create these buckets and their policies in the Supabase SQL Editor:
+
+-- 1. "receipts" — private bucket for ticket photos
+insert into storage.buckets (id, name, public) values ('receipts', 'receipts', false) on conflict (id) do nothing;
+create policy "Users can upload their own receipts." on storage.objects for insert with check (bucket_id = 'receipts' and auth.role() = 'authenticated');
+create policy "Admins can view receipts." on storage.objects for select using (bucket_id = 'receipts' and auth.role() = 'authenticated');
+
 -- 2. "food-photos" — public bucket for food/dish photos
+insert into storage.buckets (id, name, public) values ('food-photos', 'food-photos', true) on conflict (id) do nothing;
+create policy "Users can upload food photos." on storage.objects for insert with check (bucket_id = 'food-photos' and auth.role() = 'authenticated');
+create policy "Food photos are publicly accessible." on storage.objects for select using (bucket_id = 'food-photos');
+
 -- 3. "avatars" — public bucket for user profile photos
+insert into storage.buckets (id, name, public) values ('avatars', 'avatars', true) on conflict (id) do nothing;
+create policy "Users can upload their own avatar." on storage.objects for insert with check (bucket_id = 'avatars' and auth.role() = 'authenticated');
+create policy "Users can update their own avatar." on storage.objects for update using (bucket_id = 'avatars' and auth.role() = 'authenticated');
+create policy "Avatars are publicly accessible." on storage.objects for select using (bucket_id = 'avatars');
 
 ALTER TABLE public.restaurants ADD COLUMN google_place_id text UNIQUE;
 ALTER TABLE public.restaurants ADD COLUMN price_level integer DEFAULT 2;

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl, Modal, TextInput } from 'react-native';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../../constants/Colors';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
@@ -9,7 +10,6 @@ import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import * as Haptics from 'expo-haptics';
-import * as ImagePicker from 'expo-image-picker';
 
 const GRADES = [
   { title: 'Foodie Novice', icon: '🍽️', color: '#9CA3AF', min: 0, desc: 'Bienvenue ! Vous débutez votre aventure gastronomique.' },
@@ -105,9 +105,9 @@ export default function ProfileScreen() {
 
       const asset = result.assets[0];
       const fileExt = asset.uri.split('.').pop() || 'jpg';
-      const filePath = `${profile.id}/avatar.${fileExt}`;
+      const filePath = `${profile.id}/avatar_${Date.now()}.${fileExt}`;
 
-      // Upload to Supabase Storage
+      // Read image as blob via native fetch
       const response = await fetch(asset.uri);
       const blob = await response.blob();
 
@@ -117,13 +117,14 @@ export default function ProfileScreen() {
 
       if (uploadError) throw uploadError;
 
-      // Get public URL
+      // Get public URL with cache-busting
       const { data: urlData } = supabase.storage.from('avatars').getPublicUrl(filePath);
+      const avatarUrl = `${urlData.publicUrl}?t=${Date.now()}`;
 
       // Update profile
       const { error: updateError } = await supabase
         .from('profiles')
-        .update({ avatar_url: urlData.publicUrl })
+        .update({ avatar_url: avatarUrl })
         .eq('id', profile.id);
 
       if (updateError) throw updateError;

@@ -6,7 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../constants/Colors';
 import { StarRating } from '../components/ui/StarRating';
 import { Button } from '../components/ui/Button';
-import { MaterialIcons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -16,6 +16,10 @@ export default function LogVisitScreen() {
   const restaurantId = params.restaurantId as string;
   const restaurantName = params.restaurantName as string;
   const googlePlaceId = params.googlePlaceId as string;
+  const paramCity = params.city as string;
+  const paramAddress = params.address as string;
+  const paramPhotoUrl = params.photoUrl as string;
+  const paramPriceLevel = params.priceLevel ? parseInt(params.priceLevel as string, 10) : 2;
 
   const { profile, user } = useAuth();
   
@@ -47,7 +51,6 @@ export default function LogVisitScreen() {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
       quality: 0.8,
     });
 
@@ -95,15 +98,40 @@ export default function LogVisitScreen() {
       const ext = uri.substring(uri.lastIndexOf('.') + 1) || 'jpg';
       const fileName = `${user.id}/${Date.now()}_${Math.random().toString(36).substring(7)}.${ext}`;
       
-      const response = await fetch(uri);
-      const blob = await response.blob();
-      const { data, error } = await supabase.storage.from(bucket).upload(fileName, blob, {
-        contentType: `image/${ext}`
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Non authentifié');
+
+      const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+      const uploadUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${fileName}`;
+
+      // XHR + FormData is the ONLY method that works reliably in React Native
+      // fetch().blob() returns empty data for gallery URIs
+      const publicUrl = await new Promise<string>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', uploadUrl);
+        xhr.setRequestHeader('Authorization', `Bearer ${session.access_token}`);
+        xhr.setRequestHeader('x-upsert', 'true');
+        
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            const url = supabase.storage.from(bucket).getPublicUrl(fileName).data.publicUrl;
+            resolve(url);
+          } else {
+            reject(new Error('Upload failed: ' + xhr.status + ' ' + xhr.responseText));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Upload network error'));
+
+        const formData = new FormData();
+        formData.append('', {
+          uri: uri,
+          name: fileName.split('/').pop(),
+          type: `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+        } as any);
+        xhr.send(formData);
       });
-      
-      if (error) throw error;
-      
-      return supabase.storage.from(bucket).getPublicUrl(fileName).data.publicUrl;
+
+      return publicUrl;
     } catch (error) {
       console.error('Upload error:', error);
       return null;
@@ -179,9 +207,38 @@ export default function LogVisitScreen() {
         if (url) uploadedFoodUrls.push(url);
       }
 
+      let finalRestoId = selectedRestaurant.id;
+      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(finalRestoId);
+      
+      if (!isUUID) {
+        // It's a google_place_id from params, check if it's already in the DB
+        const { data: existingResto } = await supabase
+          .from('restaurants')
+          .select('id')
+          .eq('google_place_id', finalRestoId)
+          .maybeSingle();
+          
+        if (existingResto) {
+          finalRestoId = existingResto.id;
+        } else {
+          // Insert minimal restaurant data with params if available
+          const { data: newResto, error: insertError } = await supabase.from('restaurants').insert({
+            name: selectedRestaurant.name,
+            google_place_id: finalRestoId,
+            city: paramCity || 'Inconnue',
+            address: paramAddress || null,
+            photo_url: paramPhotoUrl || null,
+            price_level: paramPriceLevel || 2
+          }).select('id').single();
+          
+          if (insertError) throw insertError;
+          finalRestoId = newResto.id;
+        }
+      }
+
       const { error } = await supabase.from('visits').insert({
         user_id: user.id,
-        restaurant_id: selectedRestaurant.id,
+        restaurant_id: finalRestoId,
         rating,
         review_text: review || null,
         receipt_photo_url: receiptUrl,

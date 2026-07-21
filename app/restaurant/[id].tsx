@@ -21,7 +21,7 @@ export default function RestaurantDetailScreen() {
     queryFn: async () => {
       if (!API_KEY) throw new Error('No Google Places API key');
       const response = await fetch(
-        `https://maps.googleapis.com/maps/api/place/details/json?place_id=${id}&fields=name,formatted_address,geometry,rating,user_ratings_total,photos,types,opening_hours,formatted_phone_number,website,price_level&language=fr&key=${API_KEY}`
+        `https://maps.googleapis.com/maps/api/place/details/json?place_id=${id}&fields=name,formatted_address,address_components,geometry,rating,user_ratings_total,photos,types,opening_hours,formatted_phone_number,website,price_level&language=fr&key=${API_KEY}`
       );
       const data = await response.json();
       if (data.error_message) throw new Error(data.error_message);
@@ -223,7 +223,22 @@ export default function RestaurantDetailScreen() {
           <Button 
             title="J'y étais aussi" 
             icon="edit-square" 
-            onPress={() => router.push({ pathname: '/log-visit', params: { restaurantId: id, restaurantName: place.name, googlePlaceId: id } })}
+            onPress={() => {
+              const city = place?.address_components?.find((c: any) => c.types.includes('locality'))?.long_name || 'Inconnue';
+              const photoUrl = place?.photos?.length > 0 ? getPhotoUrl(place.photos[0].photo_reference, 400) : '';
+              router.push({ 
+                pathname: '/log-visit', 
+                params: { 
+                  restaurantId: id, 
+                  restaurantName: place.name, 
+                  googlePlaceId: id,
+                  city: city,
+                  address: place.formatted_address || '',
+                  photoUrl: photoUrl,
+                  priceLevel: place.price_level || 2
+                } 
+              });
+            }}
             style={styles.logButton}
             fullWidth
           />

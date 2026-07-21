@@ -1,15 +1,19 @@
-import React from 'react';
-import { View, StyleSheet, FlatList, ActivityIndicator, Text, TouchableOpacity } from 'react-native';
+import React, { useState, useMemo } from 'react';
+import { View, StyleSheet, SectionList, ActivityIndicator, Text, TouchableOpacity, ScrollView, Modal, SafeAreaView, Dimensions } from 'react-native';
 import { router } from 'expo-router';
-import { Colors, Spacing, Fonts, FontSizes } from '../../constants/Colors';
+import { Colors, Spacing, Fonts, FontSizes, BorderRadius, Shadows } from '../../constants/Colors';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { ReviewCard } from '../../components/ReviewCard';
 import { useAuth } from '../../contexts/AuthContext';
-import { MaterialIcons } from '@expo/vector-icons';
+import { MaterialIcons, Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { StarRating } from '../../components/ui/StarRating';
 
 export default function DiaryScreen() {
   const { user, profile } = useAuth();
+  const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);
+  const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
+  const screenWidth = Dimensions.get('window').width;
 
   const { data: visits, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['my-visits', user?.id],
@@ -23,12 +27,14 @@ export default function DiaryScreen() {
           rating,
           review_text,
           food_photo_url,
+          food_photos,
           created_at,
           status,
           visibility,
           restaurants (
             id,
             name,
+            city,
             photo_url
           )
         `)
@@ -40,6 +46,28 @@ export default function DiaryScreen() {
     },
     enabled: !!user,
   });
+
+  const sections = useMemo(() => {
+    if (!visits) return [];
+    const groups: Record<string, any[]> = {};
+    visits.forEach((visit) => {
+      const resto = Array.isArray(visit.restaurants) ? visit.restaurants[0] : visit.restaurants;
+      const city = resto?.city || 'Ville inconnue';
+      if (!groups[city]) groups[city] = [];
+      groups[city].push(visit);
+    });
+    
+    // Convert to SectionList format
+    return Object.keys(groups).sort().map(city => ({
+      title: city,
+      data: groups[city]
+    }));
+  }, [visits]);
+
+  const openPhotos = (photos: string[]) => {
+    setSelectedPhotos(photos);
+    setIsPhotoModalVisible(true);
+  };
 
   if (isLoading) {
     return (
@@ -55,54 +83,102 @@ export default function DiaryScreen() {
         <MaterialIcons name="menu-book" size={64} color={Colors.outlineVariant} />
         <Text style={styles.emptyTitle}>Votre Journal est vide</Text>
         <Text style={styles.emptySubtitle}>Commencez à noter des restaurants pour remplir votre carnet personnel.</Text>
+        <TouchableOpacity 
+          style={styles.emptyButton}
+          onPress={() => router.push('/log-visit')}
+        >
+          <Text style={styles.emptyButtonText}>Ajouter une visite</Text>
+        </TouchableOpacity>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <FlatList
-        data={visits}
+      <SectionList
+        sections={sections}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContainer}
         refreshing={isRefetching}
         onRefresh={refetch}
+        renderSectionHeader={({ section: { title } }) => (
+          <View style={styles.sectionHeader}>
+            <MaterialIcons name="place" size={20} color={Colors.primary} />
+            <Text style={styles.sectionTitle}>{title}</Text>
+          </View>
+        )}
         renderItem={({ item }) => {
-          // Access foreign key relations dynamically
           const restaurantData = Array.isArray(item.restaurants) ? item.restaurants[0] : item.restaurants;
           const restaurantName = restaurantData?.name || 'Restaurant Inconnu';
-          // Use restaurant photo if no food photo
-          const photoUrl = item.food_photo_url || restaurantData?.photo_url;
           
+          let photosToShow: string[] = [];
+          if (item.food_photos && item.food_photos.length > 0) {
+            photosToShow = item.food_photos;
+          } else if (item.food_photo_url) {
+            photosToShow = [item.food_photo_url];
+          } else if (restaurantData?.photo_url) {
+            photosToShow = [restaurantData.photo_url];
+          }
+
+          const dateObj = new Date(item.created_at);
+          const day = dateObj.getDate();
+          const month = dateObj.toLocaleDateString('fr-FR', { month: 'short' });
+          const year = dateObj.getFullYear();
+
           return (
-            <View style={styles.visitContainer}>
-              <View style={styles.visitHeader}>
-                <Text style={styles.restaurantName}>{restaurantName}</Text>
-                {item.visibility === 'anonyme' && (
-                  <View style={styles.anonymousBadge}>
-                    <MaterialIcons name="visibility-off" size={12} color={Colors.onSurfaceVariant} />
-                    <Text style={styles.anonymousText}>Anonyme</Text>
-                  </View>
+            <View style={styles.diaryEntry}>
+              <View style={styles.dateColumn}>
+                <Text style={styles.dateDay}>{day}</Text>
+                <Text style={styles.dateMonth}>{month}</Text>
+                <Text style={styles.dateYear}>{year}</Text>
+              </View>
+
+              <View style={styles.cardContent}>
+                <View style={styles.cardHeader}>
+                  <Text style={styles.restaurantName} numberOfLines={1}>{restaurantName}</Text>
+                  {item.visibility === 'anonyme' && (
+                    <MaterialIcons name="visibility-off" size={16} color={Colors.onSurfaceVariant} style={{marginLeft: 4}} />
+                  )}
+                </View>
+                
+                <View style={styles.ratingRow}>
+                  <StarRating rating={item.rating} size={16} />
+                  <Text style={styles.ratingText}>{item.rating.toFixed(1)}</Text>
+                  {item.status === 'en_attente' && (
+                    <View style={styles.pendingBadge}>
+                      <Text style={styles.pendingText}>En attente</Text>
+                    </View>
+                  )}
+                </View>
+
+                {item.review_text ? (
+                  <Text style={styles.reviewText} numberOfLines={4}>
+                    {item.review_text}
+                  </Text>
+                ) : null}
+
+                {photosToShow.length > 0 && (
+                  <ScrollView 
+                    horizontal 
+                    showsHorizontalScrollIndicator={false} 
+                    style={styles.photosScroll}
+                    contentContainerStyle={styles.photosScrollContent}
+                  >
+                    {photosToShow.map((photo, idx) => (
+                      <TouchableOpacity key={idx} activeOpacity={0.8} onPress={() => openPhotos(photosToShow)}>
+                        <Image 
+                          source={{ uri: photo }} 
+                          style={styles.thumbnail} 
+                          transition={200}
+                          contentFit="cover"
+                          placeholder={undefined}
+                          onError={() => console.log('Image failed to load:', photo)}
+                        />
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
                 )}
               </View>
-              <ReviewCard
-                userName={profile?.pseudo || 'Moi'}
-                userAvatar={profile?.avatar_url || null}
-                timeAgo={new Date(item.created_at).toLocaleDateString()}
-                status={item.status as any}
-                restaurantName={restaurantName}
-                rating={item.rating}
-                reviewText={item.review_text}
-                photoUrl={photoUrl}
-                style={styles.reviewCard}
-              />
-              <Text style={styles.dateText}>
-                {new Date(item.created_at).toLocaleDateString('fr-FR', {
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric'
-                })}
-              </Text>
             </View>
           );
         }}
@@ -114,6 +190,45 @@ export default function DiaryScreen() {
       >
         <MaterialIcons name="add" size={32} color="#FFFFFF" />
       </TouchableOpacity>
+
+      {/* Fullscreen Photo Gallery Modal */}
+      <Modal
+        visible={isPhotoModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsPhotoModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <SafeAreaView style={styles.modalSafeArea}>
+            <TouchableOpacity 
+              style={styles.closeModalButton} 
+              onPress={() => setIsPhotoModalVisible(false)}
+            >
+              <MaterialIcons name="close" size={28} color="#FFF" />
+            </TouchableOpacity>
+            
+            <ScrollView 
+              horizontal 
+              pagingEnabled 
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.galleryScrollContainer}
+            >
+              {selectedPhotos.map((photo, idx) => (
+                <View key={idx} style={[styles.galleryImageWrapper, { width: screenWidth }]}>
+                  <Image 
+                    source={{ uri: photo }} 
+                    style={styles.fullScreenImage} 
+                    contentFit="contain"
+                  />
+                  {selectedPhotos.length > 1 && (
+                    <Text style={styles.galleryCounter}>{idx + 1} / {selectedPhotos.length}</Text>
+                  )}
+                </View>
+              ))}
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -148,21 +263,84 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.bodyLg.fontSize,
     color: Colors.onSurfaceVariant,
     textAlign: 'center',
+    marginBottom: Spacing.xl,
+  },
+  emptyButton: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+    borderRadius: BorderRadius.full,
+  },
+  emptyButtonText: {
+    color: '#FFF',
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: FontSizes.labelLg.fontSize,
   },
   listContainer: {
     padding: Spacing.md,
-    paddingTop: 100,
-    paddingBottom: 100,
+    paddingTop: 110, // Increased to avoid header overlap
+    paddingBottom: 120,
   },
-  visitContainer: {
-    marginBottom: Spacing.xl,
-  },
-  visitHeader: {
+  sectionHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: Spacing.sm,
-    paddingHorizontal: Spacing.xs,
+    backgroundColor: Colors.surfaceCream,
+    paddingVertical: Spacing.sm,
+    marginBottom: Spacing.md,
+    borderBottomWidth: 2,
+    borderBottomColor: Colors.primary,
+    alignSelf: 'flex-start',
+    paddingRight: Spacing.md,
+  },
+  sectionTitle: {
+    fontFamily: Fonts.heading,
+    fontSize: FontSizes.titleLg.fontSize,
+    color: Colors.primary,
+    marginLeft: 4,
+  },
+  diaryEntry: {
+    flexDirection: 'row',
+    marginBottom: Spacing.xl,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    paddingBottom: Spacing.md,
+  },
+  dateColumn: {
+    width: 50,
+    alignItems: 'center',
+    paddingTop: 4,
+  },
+  dateDay: {
+    fontFamily: Fonts.heading,
+    fontSize: 24,
+    color: Colors.primary,
+    lineHeight: 28,
+  },
+  dateMonth: {
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: FontSizes.labelMd.fontSize,
+    color: Colors.onSurfaceVariant,
+    textTransform: 'uppercase',
+  },
+  dateYear: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.labelMd.fontSize,
+    color: Colors.onSurfaceVariant,
+    opacity: 0.7,
+  },
+  cardContent: {
+    flex: 1,
+    marginLeft: Spacing.sm,
+    backgroundColor: Colors.surfaceContainerLowest,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    ...Shadows.card,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
   },
   restaurantName: {
     fontFamily: Fonts.heading,
@@ -170,44 +348,92 @@ const styles = StyleSheet.create({
     color: Colors.onSurface,
     flex: 1,
   },
-  anonymousBadge: {
+  ratingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceContainerHigh,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginLeft: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
-  anonymousText: {
+  ratingText: {
     fontFamily: Fonts.bodySemiBold,
-    fontSize: 10,
-    color: Colors.onSurfaceVariant,
-    marginLeft: 4,
-  },
-  reviewCard: {
-    marginBottom: Spacing.xs,
-  },
-  dateText: {
-    fontFamily: Fonts.body,
     fontSize: FontSizes.labelMd.fontSize,
     color: Colors.onSurfaceVariant,
-    paddingHorizontal: Spacing.xs,
+    marginLeft: Spacing.xs,
+  },
+  pendingBadge: {
+    backgroundColor: Colors.surfaceContainerHigh,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    marginLeft: Spacing.sm,
+  },
+  pendingText: {
+    fontFamily: Fonts.body,
+    fontSize: 10,
+    color: Colors.onSurfaceVariant,
+  },
+  reviewText: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.bodyMd.fontSize,
+    lineHeight: FontSizes.bodyMd.lineHeight,
+    color: Colors.onSurface,
+    marginBottom: Spacing.sm,
+  },
+  photosScroll: {
+    marginTop: Spacing.xs,
+  },
+  photosScrollContent: {
+    gap: Spacing.sm,
+  },
+  thumbnail: {
+    width: 80,
+    height: 100,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.surfaceContainer,
   },
   fab: {
     position: 'absolute',
-    bottom: 30, // Above tab bar
+    bottom: 90,
     right: Spacing.xl,
+    backgroundColor: Colors.primary,
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
+    alignItems: 'center',
+    ...Shadows.card,
+    zIndex: 10,
   },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.95)',
+  },
+  modalSafeArea: {
+    flex: 1,
+  },
+  closeModalButton: {
+    position: 'absolute',
+    top: 40,
+    right: 20,
+    zIndex: 20,
+    padding: Spacing.sm,
+  },
+  galleryScrollContainer: {
+    alignItems: 'center',
+  },
+  galleryImageWrapper: {
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  fullScreenImage: {
+    width: '100%',
+    height: '80%',
+  },
+  galleryCounter: {
+    position: 'absolute',
+    bottom: 40,
+    color: '#FFF',
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: FontSizes.bodyLg.fontSize,
+  }
 });

@@ -147,6 +147,16 @@ export default function RankingsScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* Reward Banner */}
+      {activeRankingTab === 'mangeurs' && activeScopeTab === 'national' && (
+        <View style={styles.rewardBanner}>
+          <MaterialIcons name="emoji-events" size={24} color="#F59E0B" />
+          <Text style={styles.rewardBannerText}>
+            Le <Text style={{ fontFamily: Fonts.bodyBold }}>#1 National</Text> remporte <Text style={{ fontFamily: Fonts.bodyBold }}>100 €</Text> de bons chaque mois !
+          </Text>
+        </View>
+      )}
+
       {/* Content */}
       <View style={styles.listContainer}>
         {isLoading ? (
@@ -164,9 +174,13 @@ export default function RankingsScreen() {
                 : 'Pas de mangeurs pour le moment'}
             </Text>
             <Text style={styles.emptySubtext}>
-              {activeScopeTab === 'city'
-                ? `Aucune donnée disponible à ${currentCity}. Les restaurants ont besoin d'au moins 3 avis validés pour apparaître.`
-                : 'Le classement national est encore vide. Soyez les premiers à noter vos restaurants favoris !'}
+              {activeRankingTab === 'restos'
+                ? activeScopeTab === 'city'
+                  ? `Aucune donnée disponible à ${currentCity}. Les restaurants ont besoin d'au moins 3 avis pour apparaître.`
+                  : 'Le classement national est encore vide. Soyez le premier à noter vos restaurants favoris !'
+                : activeScopeTab === 'city'
+                  ? `Aucun mangeur classé à ${currentCity}. Laissez un avis pour prendre la première place !`
+                  : 'Le classement national est encore vide. Soyez le premier à partager vos découvertes !'}
             </Text>
           </View>
         ) : activeRankingTab === 'restos' ? (
@@ -283,6 +297,25 @@ const styles = StyleSheet.create({
   },
   scopeTextActive: {
     color: Colors.onPrimary,
+  },
+  rewardBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFBEB',
+    marginHorizontal: Spacing.containerMargin,
+    marginBottom: Spacing.lg,
+    padding: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: '#FEF3C7',
+    gap: Spacing.sm,
+  },
+  rewardBannerText: {
+    flex: 1,
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.bodyMd.fontSize,
+    color: '#B45309',
+    lineHeight: 20,
   },
   listContainer: {
     paddingHorizontal: Spacing.containerMargin,

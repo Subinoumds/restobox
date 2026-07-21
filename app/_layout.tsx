@@ -7,6 +7,10 @@ import {
   HankenGrotesk_600SemiBold, 
   HankenGrotesk_700Bold 
 } from '@expo-google-fonts/hanken-grotesk';
+import { BricolageGrotesque_500Medium, BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold } from '@expo-google-fonts/bricolage-grotesque';
+import { Caveat_600SemiBold, Caveat_700Bold } from '@expo-google-fonts/caveat';
+import { WorkSans_400Regular, WorkSans_500Medium, WorkSans_600SemiBold, WorkSans_700Bold } from '@expo-google-fonts/work-sans';
+import { IBMPlexMono_600SemiBold, IBMPlexMono_700Bold } from '@expo-google-fonts/ibm-plex-mono';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
@@ -41,6 +45,17 @@ export default function RootLayout() {
     'HankenGrotesk-Medium': HankenGrotesk_500Medium,
     'HankenGrotesk-SemiBold': HankenGrotesk_600SemiBold,
     'HankenGrotesk-Bold': HankenGrotesk_700Bold,
+    BricolageGrotesque_500Medium,
+    BricolageGrotesque_700Bold,
+    BricolageGrotesque_800ExtraBold,
+    Caveat_600SemiBold,
+    Caveat_700Bold,
+    WorkSans_400Regular,
+    WorkSans_500Medium,
+    WorkSans_600SemiBold,
+    WorkSans_700Bold,
+    IBMPlexMono_600SemiBold,
+    IBMPlexMono_700Bold,
     ...FontAwesome.font,
   });
 

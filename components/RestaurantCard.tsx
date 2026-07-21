@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../constants/Colors';
+import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 
 export interface RestaurantCardProps {
@@ -12,110 +12,116 @@ export interface RestaurantCardProps {
   photoUrl: string | null;
   onPress: () => void;
   style?: ViewStyle;
+  index?: number;
 }
 
 export function RestaurantCard({
   name,
   rating,
-  priceLevel,
+  priceLevel, // Will not be displayed in polagem but keeping it in props
   photoUrl,
   onPress,
   style,
+  index = 0,
 }: RestaurantCardProps) {
   const handlePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (onPress) onPress();
   };
 
+  const rotations = ['-3deg', '2deg', '-1.5deg', '3deg', '-2deg'];
+  const rotation = rotations[index % rotations.length];
+
   return (
     <TouchableOpacity 
       onPress={handlePress}
       activeOpacity={0.9}
-      style={[styles.card, style]}
+      style={[
+        styles.polagem, 
+        { transform: [{ rotate: rotation }] },
+        style
+      ]}
     >
-      <View style={styles.imageContainer}>
+      <View style={styles.gemPhotoContainer}>
         {photoUrl ? (
           <Image 
             source={{ uri: photoUrl }} 
-            style={styles.image} 
+            style={styles.gemPhoto} 
             transition={300}
             contentFit="cover"
           />
         ) : (
-          <View style={styles.imagePlaceholder}>
-            <MaterialIcons name="restaurant" size={32} color={Colors.outlineVariant} />
+          <View style={styles.gemPhotoPlaceholder}>
+            <MaterialIcons name="restaurant" size={24} color={ScrapbookColors.ink} style={{ opacity: 0.5 }} />
           </View>
         )}
       </View>
       
-      <Text style={styles.name} numberOfLines={1}>{name}</Text>
+      <Text style={styles.gemName} numberOfLines={2}>{name}</Text>
       
-      <View style={styles.footer}>
-        <View style={styles.ratingContainer}>
-          <MaterialIcons name="star" size={14} color={Colors.star} />
-          <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
+      <View style={{ flexDirection: 'row' }}>
+        <View style={styles.gemBadge}>
+          <Text style={styles.gemBadgeText}>★ {rating.toFixed(1)}</Text>
         </View>
-        <Text style={styles.priceText}>
-          {'$'.repeat(priceLevel)}
-        </Text>
       </View>
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    width: 192, // 48 * 4 from tailwind
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderRadius: BorderRadius.xl,
-    padding: Spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    ...Shadows.card,
+  polagem: {
+    width: 128,
+    backgroundColor: ScrapbookColors.card,
+    padding: 8,
+    paddingBottom: 12,
+    borderRadius: 3,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 0,
+    elevation: 3, // For android
   },
-  imageContainer: {
+  gemPhotoContainer: {
     width: '100%',
-    height: 96, // 24 * 4
-    borderRadius: BorderRadius.md,
+    height: 92,
+    borderRadius: 1,
     overflow: 'hidden',
-    marginBottom: Spacing.sm,
-    backgroundColor: Colors.surfaceContainer,
+    backgroundColor: ScrapbookColors.coral, // Fallback if no photo
   },
-  image: {
+  gemPhoto: {
     width: '100%',
     height: '100%',
   },
-  imagePlaceholder: {
+  gemPhotoPlaceholder: {
     width: '100%',
     height: '100%',
+    backgroundColor: ScrapbookColors.kraft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  name: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.headlineMd.fontSize,
-    color: Colors.onSurface,
-    lineHeight: FontSizes.headlineMd.lineHeight,
-    marginBottom: 4,
+  gemName: {
+    fontFamily: ScrapbookFonts.bricolage,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
+    marginTop: 8,
+    lineHeight: 15,
   },
-  footer: {
+  gemBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    marginTop: 6,
+    backgroundColor: ScrapbookColors.sunflower,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: ScrapbookColors.ink,
   },
-  ratingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  ratingText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
-    marginLeft: 4,
-  },
-  priceText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
+  gemBadgeText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 10,
+    color: ScrapbookColors.ink,
+    lineHeight: 10,
   },
 });

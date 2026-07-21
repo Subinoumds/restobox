@@ -3,9 +3,7 @@ import { View, Text, StyleSheet, ViewStyle, TouchableOpacity, Modal, SafeAreaVie
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSequence, FadeInUp } from 'react-native-reanimated';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../constants/Colors';
-import { StarRating } from './ui/StarRating';
-import { Badge } from './ui/Badge';
+import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 
 export interface ReviewCardProps {
@@ -21,6 +19,7 @@ export interface ReviewCardProps {
   likesCount?: number;
   isLikedByMe?: boolean;
   style?: ViewStyle;
+  index?: number;
   onPress?: () => void;
   onUserPress?: () => void;
   onLikePress?: () => void;
@@ -40,6 +39,7 @@ export function ReviewCard({
   likesCount = 0,
   isLikedByMe = false,
   style,
+  index = 0,
   onPress,
   onUserPress,
   onLikePress,
@@ -51,13 +51,6 @@ export function ReviewCard({
   const displayUserName = isAnonymous ? 'Anonyme' : userName;
   const displayUserAvatar = isAnonymous ? null : userAvatar;
   const displayOnUserPress = isAnonymous ? undefined : onUserPress;
-
-  const handlePress = () => {
-    if (onPress) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      onPress();
-    }
-  };
 
   const handlePhotoPress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -94,286 +87,364 @@ export function ReviewCard({
     }
   };
 
+  // Rotation logic mimicking nth-child(odd/even)
+  const isEven = index % 2 === 0;
+  const polaroidRotation = isEven ? '1.5deg' : '-2deg';
+
   return (
-    <Animated.View entering={FadeInUp.duration(500).springify()}>
-      <TouchableOpacity 
-        style={[styles.card, style]} 
-        activeOpacity={onPress ? 0.8 : 1}
-        onPress={onPress ? handlePress : undefined}
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.userInfo}>
-            <TouchableOpacity 
-              activeOpacity={displayOnUserPress ? 0.7 : 1}
-              onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
-            >
-              {displayUserAvatar && !imageError ? (
-                <Image 
-                  source={{ uri: displayUserAvatar }} 
-                  style={styles.avatar} 
-                  transition={200}
-                  contentFit="cover"
-                  onError={() => setImageError(true)}
-                />
-              ) : (
-                <View style={styles.avatarPlaceholder}>
-                  <Text style={styles.avatarInitial}>{displayUserName.charAt(0).toUpperCase()}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-            <View>
-              <TouchableOpacity 
-                activeOpacity={displayOnUserPress ? 0.7 : 1}
-                onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
-              >
-                <Text style={styles.userName}>{displayUserName}</Text>
-              </TouchableOpacity>
-              <Text style={styles.timeAgo}>{timeAgo}</Text>
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-            {status === 'valide' && (
-              <Badge variant="verified" label="Ticket validé" />
-            )}
-            {status === 'en_attente' && (
-              <Badge variant="pending" label="En attente" />
-            )}
-            {onOptionsPress && (
-              <TouchableOpacity 
-                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOptionsPress(); }} 
-                style={{ padding: 4 }}
-                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-              >
-                <MaterialIcons name="more-horiz" size={20} color={Colors.onSurfaceVariant} />
-              </TouchableOpacity>
-            )}
-          </View>
+    <Animated.View entering={FadeInUp.duration(500).springify()} style={[styles.feedItem, style]}>
+      {/* Header */}
+      <View style={styles.feedHeader}>
+        <TouchableOpacity 
+          style={styles.avatarContainer}
+          activeOpacity={displayOnUserPress ? 0.7 : 1}
+          onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
+        >
+          {displayUserAvatar && !imageError ? (
+            <Image 
+              source={{ uri: displayUserAvatar }} 
+              style={styles.avatarImage} 
+              transition={200}
+              contentFit="cover"
+              onError={() => setImageError(true)}
+            />
+          ) : (
+            <Text style={styles.avatarInitial}>{displayUserName.charAt(0).toUpperCase()}</Text>
+          )}
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <TouchableOpacity 
+            activeOpacity={displayOnUserPress ? 0.7 : 1}
+            onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
+          >
+            <Text style={styles.who}>{displayUserName}</Text>
+          </TouchableOpacity>
+          <Text style={styles.when}>{timeAgo}</Text>
         </View>
 
-        {/* Content */}
-        <View style={styles.content}>
-          <Text style={styles.restaurantName} numberOfLines={1}>{restaurantName}</Text>
-          
-          <View style={styles.ratingContainer}>
-            <StarRating rating={rating} size={20} />
-            <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
-          </View>
+        {onOptionsPress && (
+          <TouchableOpacity 
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOptionsPress(); }} 
+            style={{ padding: 4 }}
+            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+          >
+            <MaterialIcons name="more-horiz" size={20} color={ScrapbookColors.ink} />
+          </TouchableOpacity>
+        )}
+      </View>
 
-          {reviewText && (
-            <Text style={styles.reviewText} numberOfLines={3}>
-              {reviewText}
-            </Text>
+      {/* Polaroid Content */}
+      <TouchableOpacity 
+        activeOpacity={0.95} 
+        onPress={photoUrl ? handlePhotoPress : undefined}
+        style={[styles.polaroid, { transform: [{ rotate: polaroidRotation }] }]}
+      >
+        {/* The tape piece at the top */}
+        <View style={styles.polaroidTape} />
+
+        <View style={styles.feedPhoto}>
+          {photoUrl ? (
+            <Image 
+              source={{ uri: photoUrl }} 
+              style={StyleSheet.absoluteFill} 
+              transition={300}
+              contentFit="cover"
+            />
+          ) : (
+             <View style={styles.feedPhotoPlaceholder}>
+               <MaterialIcons name="restaurant" size={48} color={ScrapbookColors.ink} style={{ opacity: 0.2 }} />
+             </View>
+          )}
+
+          {/* Validation Sticker */}
+          {status === 'valide' && (
+            <View style={styles.sticker}>
+              <Text style={styles.stickerText}>TICKET{'\n'}VALIDÉ ✓</Text>
+            </View>
+          )}
+          {status === 'en_attente' && (
+            <View style={[styles.sticker, { backgroundColor: ScrapbookColors.sunflower }]}>
+              <Text style={[styles.stickerText, { color: ScrapbookColors.ink }]}>EN{'\n'}ATTENTE</Text>
+            </View>
           )}
         </View>
 
-        {/* Photo Small below review text */}
-        {photoUrl && (
-          <View style={styles.imageContainer}>
-            <TouchableOpacity onPress={handlePhotoPress} activeOpacity={0.8}>
-              <Image 
-                source={{ uri: photoUrl }} 
-                style={styles.smallImage} 
-                transition={300}
-                contentFit="cover"
-              />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Interaction Bar */}
-        {(likesCount !== undefined || onLikePress) && (
-          <View style={styles.interactionBar}>
-            <TouchableOpacity 
-              style={styles.likeButton} 
-              onPress={handleLikePress}
-              activeOpacity={0.7}
-            >
-              <Animated.View style={heartStyle}>
-                <MaterialIcons 
-                  name={isLikedByMe ? "favorite" : "favorite-border"} 
-                  size={24} 
-                  color={isLikedByMe ? Colors.error : Colors.onSurfaceVariant} 
-                />
-              </Animated.View>
-              <Text style={[styles.likeCount, isLikedByMe && styles.likeCountActive]}>
-                {likesCount}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-              style={styles.shareButton} 
-              onPress={handleShare}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="ios-share" size={22} color={Colors.onSurfaceVariant} />
-            </TouchableOpacity>
-          </View>
-        )}
+        <Text style={styles.caption} numberOfLines={1}>
+          {reviewText ? (reviewText.length > 25 ? reviewText.substring(0, 25) + '...' : reviewText) : "Miam !"}
+        </Text>
       </TouchableOpacity>
 
-      {/* Fullscreen Photo Modal */}
-      <Modal
-        visible={isPhotoModalVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsPhotoModalVisible(false)}
-      >
+      {/* Footer Info */}
+      <View style={styles.restoRow}>
+        <Text style={styles.restoName} numberOfLines={1}>{restaurantName}</Text>
+        <View style={styles.score}>
+          <Text style={styles.scoreText}>{rating.toFixed(1)}/5</Text>
+        </View>
+      </View>
+
+      {reviewText && (
+        <Text style={styles.review} numberOfLines={3}>{reviewText}</Text>
+      )}
+
+      {/* Interaction Bar */}
+      <View style={styles.interactionBar}>
         <TouchableOpacity 
-          style={styles.modalOverlay} 
-          activeOpacity={1} 
-          onPress={() => setIsPhotoModalVisible(false)}
+          style={styles.likeButton} 
+          onPress={handleLikePress}
+          activeOpacity={0.7}
         >
-          <SafeAreaView style={styles.modalSafeArea}>
-            <TouchableOpacity 
-              style={styles.closeModalButton} 
-              onPress={() => setIsPhotoModalVisible(false)}
-            >
-              <MaterialIcons name="close" size={28} color="#FFF" />
-            </TouchableOpacity>
-            <Image 
-              source={{ uri: photoUrl }} 
-              style={styles.fullScreenImage} 
-              contentFit="contain"
+          <Animated.View style={heartStyle}>
+            <MaterialIcons 
+              name={isLikedByMe ? "favorite" : "favorite-border"} 
+              size={26} 
+              color={isLikedByMe ? ScrapbookColors.coral : ScrapbookColors.ink} 
             />
-          </SafeAreaView>
+          </Animated.View>
+          <Text style={[styles.likeCount, isLikedByMe && { color: ScrapbookColors.coral }]}>
+            {likesCount}
+          </Text>
         </TouchableOpacity>
-      </Modal>
+
+        <TouchableOpacity 
+          style={styles.shareButton} 
+          onPress={handleShare}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="ios-share" size={24} color={ScrapbookColors.ink} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Fullscreen Photo Modal */}
+      {photoUrl && (
+        <Modal
+          visible={isPhotoModalVisible}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setIsPhotoModalVisible(false)}
+        >
+          <TouchableOpacity 
+            style={styles.modalOverlay} 
+            activeOpacity={1} 
+            onPress={() => setIsPhotoModalVisible(false)}
+          >
+            <SafeAreaView style={styles.modalSafeArea}>
+              <TouchableOpacity 
+                style={styles.closeModalButton} 
+                onPress={() => setIsPhotoModalVisible(false)}
+              >
+                <MaterialIcons name="close" size={28} color="#FFF" />
+              </TouchableOpacity>
+              <Image 
+                source={{ uri: photoUrl }} 
+                style={styles.fullScreenImage} 
+                contentFit="contain"
+              />
+            </SafeAreaView>
+          </TouchableOpacity>
+        </Modal>
+      )}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderRadius: BorderRadius.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    ...Shadows.card,
+  feedItem: {
+    marginBottom: 30,
+    marginTop: 14,
+    marginHorizontal: 18,
+    position: 'relative',
+  },
+  feedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginBottom: 12,
+    paddingHorizontal: 4,
+  },
+  avatarContainer: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: ScrapbookColors.cobalt,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
     overflow: 'hidden',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: Spacing.md,
-    paddingBottom: Spacing.xs,
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
-  userInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
+  avatarInitial: {
+    fontFamily: ScrapbookFonts.bricolage,
+    fontSize: 15,
+    color: '#fff',
   },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.surfaceContainerHigh,
+  who: {
+    fontFamily: ScrapbookFonts.workSansBold,
+    fontSize: 15,
+    color: ScrapbookColors.ink,
+    lineHeight: 20,
   },
-  avatarPlaceholder: {
-    width: 40,
-    height: 40,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.surfaceContainerHigh,
+  when: {
+    fontFamily: ScrapbookFonts.workSans,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
+    opacity: 0.6,
+    lineHeight: 16,
+  },
+  polaroid: {
+    backgroundColor: ScrapbookColors.card,
+    padding: 12,
+    paddingBottom: 56, // Extra space for the polaroid look
+    borderRadius: 2,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 5, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  polaroidTape: {
+    position: 'absolute',
+    top: -9,
+    left: '50%',
+    marginLeft: -26,
+    width: 52,
+    height: 18,
+    backgroundColor: 'rgba(36,113,199,0.55)',
+    transform: [{ rotate: '-4deg' }],
+    borderRadius: 2,
+    zIndex: 10,
+  },
+  feedPhoto: {
+    width: '100%',
+    aspectRatio: 1, // Perfectly square photo for true Polaroid vibe
+    borderRadius: 1,
+    overflow: 'hidden',
+    backgroundColor: ScrapbookColors.kraftDark, // Placeholder gradient analog
+    position: 'relative',
+  },
+  feedPhotoPlaceholder: {
+    ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInitial: {
-    color: Colors.primary,
-    fontFamily: Fonts.bodyBold,
-    fontSize: 18,
+  sticker: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    backgroundColor: ScrapbookColors.coral,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '9deg' }],
+    shadowColor: '#000',
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 5,
   },
-  userName: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelLg.fontSize,
-    color: Colors.onSurface,
+  stickerText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 11,
+    color: '#fff',
+    textAlign: 'center',
+    lineHeight: 13,
+    textTransform: 'uppercase',
   },
-  timeAgo: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
+  caption: {
+    position: 'absolute',
+    bottom: 16,
+    left: 16,
+    right: 16,
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 24,
+    color: ScrapbookColors.ink,
+    lineHeight: 24,
   },
-  content: {
-    padding: Spacing.md,
-    paddingTop: Spacing.xs,
-  },
-  restaurantName: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.headlineMd.fontSize,
-    color: Colors.onSurface,
-    marginBottom: 4,
-  },
-  ratingContainer: {
+  restoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: Spacing.xs,
+    justifyContent: 'space-between',
+    marginTop: 16,
+    paddingHorizontal: 4,
+    gap: 10,
   },
-  ratingText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelLg.fontSize,
-    color: Colors.onSurfaceVariant,
-    marginLeft: Spacing.xs,
+  restoName: {
+    flex: 1,
+    fontFamily: ScrapbookFonts.bricolage,
+    fontSize: 19,
+    color: ScrapbookColors.ink,
+    lineHeight: 22,
   },
-  reviewText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyMd.fontSize,
-    lineHeight: FontSizes.bodyMd.lineHeight,
-    color: Colors.onSurfaceVariant,
+  score: {
+    backgroundColor: ScrapbookColors.ink,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 20,
   },
-  imageContainer: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.md,
+  scoreText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 13,
+    color: '#fff',
+    lineHeight: 13,
   },
-  smallImage: {
-    width: 100,
-    height: 100,
-    borderRadius: BorderRadius.md,
-    backgroundColor: Colors.surfaceContainer,
+  review: {
+    fontFamily: ScrapbookFonts.workSans,
+    fontSize: 15,
+    lineHeight: 22,
+    color: ScrapbookColors.ink,
+    opacity: 0.85,
+    marginTop: 8,
+    paddingHorizontal: 4,
+  },
+  interactionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 16,
+    paddingHorizontal: 4,
+  },
+  likeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 20,
+  },
+  likeCount: {
+    fontFamily: ScrapbookFonts.workSansBold,
+    fontSize: 15,
+    color: ScrapbookColors.ink,
+    marginLeft: 6,
+  },
+  likeCountActive: {
+    color: ScrapbookColors.coral,
+  },
+  shareButton: {
+    padding: 4,
   },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.9)',
     justifyContent: 'center',
-    alignItems: 'center',
   },
   modalSafeArea: {
     flex: 1,
-    width: '100%',
   },
   closeModalButton: {
     position: 'absolute',
-    top: 40,
-    right: 20,
-    zIndex: 10,
-    padding: Spacing.sm,
+    top: 16,
+    right: 16,
+    zIndex: 1,
+    padding: 8,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    borderRadius: 20,
   },
   fullScreenImage: {
     width: '100%',
     height: '100%',
-  },
-  interactionBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: Spacing.md,
-    paddingTop: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  likeButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  likeCount: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
-  },
-  likeCountActive: {
-    color: Colors.error,
-  },
-  shareButton: {
-    padding: Spacing.xs,
   },
 });

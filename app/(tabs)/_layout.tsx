@@ -1,10 +1,10 @@
-import React from 'react';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Tabs, Redirect } from 'expo-router';
+import { BlurView } from 'expo-blur';
+import { Redirect, Tabs } from 'expo-router';
+import React from 'react';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Colors, Fonts } from '../../constants/Colors';
 import { useAuth } from '../../contexts/AuthContext';
-import { ActivityIndicator, View, StyleSheet, Platform } from 'react-native';
-import { BlurView } from 'expo-blur';
 
 function TabBarIcon(props: {
   name: React.ComponentProps<typeof MaterialIcons>['name'];
@@ -43,7 +43,7 @@ export default function TabLayout() {
           minHeight: 60,
           elevation: 0, // Remove shadow on Android for transparency
         },
-        tabBarBackground: () => 
+        tabBarBackground: () =>
           Platform.OS === 'ios' ? (
             <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
           ) : undefined,
@@ -74,6 +74,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
+          headerShown: false,
           title: 'Miamboxd',
           tabBarLabel: 'Feed',
           tabBarIcon: ({ color }) => <TabBarIcon name="dynamic-feed" color={color as string} />,

@@ -62,6 +62,16 @@ export const Colors = {
   rejected: '#ba1a1a',
 };
 
+export const ScrapbookColors = {
+  kraft: '#C9A876',
+  kraftDark: '#8C6A3E',
+  ink: '#241C14',
+  coral: '#FF5A4E',
+  cobalt: '#2452C7',
+  sunflower: '#FFC93C',
+  card: '#FBF3E1',
+};
+
 export const Fonts = {
   // Heading font
   heading: 'DMSerifDisplay',
@@ -70,6 +80,19 @@ export const Fonts = {
   bodyMedium: 'HankenGrotesk-Medium',
   bodySemiBold: 'HankenGrotesk-SemiBold',
   bodyBold: 'HankenGrotesk-Bold',
+};
+
+export const ScrapbookFonts = {
+  bricolage: 'BricolageGrotesque_700Bold',
+  bricolageMedium: 'BricolageGrotesque_500Medium',
+  bricolageExtraBold: 'BricolageGrotesque_800ExtraBold',
+  caveat: 'Caveat_700Bold',
+  workSans: 'WorkSans_400Regular',
+  workSansMedium: 'WorkSans_500Medium',
+  workSansSemiBold: 'WorkSans_600SemiBold',
+  workSansBold: 'WorkSans_700Bold',
+  mono: 'IBMPlexMono_600SemiBold',
+  monoBold: 'IBMPlexMono_700Bold',
 };
 
 export const FontSizes = {

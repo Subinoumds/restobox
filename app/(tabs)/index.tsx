@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, RefreshControl, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, RefreshControl, ActivityIndicator, TouchableOpacity, ScrollView } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
-import { Colors, Fonts, FontSizes, Spacing, BorderRadius } from '../../constants/Colors';
+import { Colors, ScrapbookColors, ScrapbookFonts, Spacing, BorderRadius } from '../../constants/Colors';
 import { RestaurantCard } from '../../components/RestaurantCard';
 import { ReviewCard } from '../../components/ReviewCard';
 import { ReviewSkeleton } from '../../components/ReviewSkeleton';
@@ -9,11 +9,11 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
-import { router, Tabs } from 'expo-router';
+import { router } from 'expo-router';
 import * as Location from 'expo-location';
 import { useReviewAction } from '../../hooks/useReviewAction';
 import { useFollows } from '../../hooks/useFollows';
-import { TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
 
@@ -22,8 +22,23 @@ export default function FeedScreen() {
   const { showOptions } = useReviewAction();
   const { myFollowingIds } = useFollows();
   const queryClient = useQueryClient();
+  const insets = useSafeAreaInsets();
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [feedMode, setFeedMode] = useState<'all' | 'following'>('all');
+  const listRef = React.useRef<any>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+
+  const handleModeChange = (mode: 'all' | 'following') => {
+    if (mode === feedMode) return;
+    setFeedMode(mode);
+    // Scroll to the top of the feed part (just above the toggle)
+    setTimeout(() => {
+      listRef.current?.scrollToOffset({ 
+        offset: Math.max(0, headerHeight - 60), 
+        animated: true 
+      });
+    }, 50);
+  };
 
   // Get user location
   useEffect(() => {
@@ -57,7 +72,6 @@ export default function FeedScreen() {
       const data = await response.json();
       if (!data.results) return [];
 
-      // Take top 3 with highest ratings
       const sorted = data.results
         .filter((r: any) => r.rating && r.rating >= 4.0 && r.user_ratings_total >= 10)
         .sort((a: any, b: any) => b.rating - a.rating)
@@ -129,7 +143,6 @@ export default function FeedScreen() {
   const handleLike = async (visitId: string, isCurrentlyLiked: boolean) => {
     if (!profile) return;
     
-    // Optimistic update
     queryClient.setQueryData(['recent-activity', feedMode], (oldData: any[]) => {
       if (!oldData) return oldData;
       return oldData.map(visit => {
@@ -151,7 +164,6 @@ export default function FeedScreen() {
       }
     } catch (error) {
       console.error('Error toggling like:', error);
-      // Revert on error
       refetch();
     }
   };
@@ -159,32 +171,50 @@ export default function FeedScreen() {
   const isRefreshing = loadingActivity || loadingNearby;
 
   const renderHeader = () => (
-    <View style={{ paddingTop: 100 }}>
+    <View 
+      style={{ paddingTop: insets.top + Spacing.sm }}
+      onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
+    >
+      {/* Topbar */}
+      <View style={styles.topbar}>
+        <View style={styles.wordmarkContainer}>
+          <Text style={styles.wordmarkText}>
+            Miam<Text style={{ color: ScrapbookColors.coral }}>boxd</Text>
+          </Text>
+        </View>
+      </View>
+
       {/* Nearby gems */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Pépites à proximité</Text>
+        <View style={styles.sectionLabelContainer}>
+          <MaterialIcons name="local-fire-department" size={20} color={ScrapbookColors.coral} />
+          <Text style={styles.sectionLabel}>Coups de cœur du coin</Text>
+        </View>
+
         {loadingNearby ? (
-          <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.lg }} />
+          <ActivityIndicator size="small" color={ScrapbookColors.coral} style={{ marginVertical: Spacing.lg }} />
         ) : nearbyRestos && nearbyRestos.length > 0 ? (
-          <FlashList
-            data={nearbyRestos}
+          <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.horizontalScroll}
-            renderItem={({ item: resto }: any) => (
+            contentContainerStyle={styles.carousel}
+          >
+            {nearbyRestos.map((resto: any, index: number) => (
               <RestaurantCard
+                key={resto.place_id}
                 name={resto.name}
                 rating={resto.rating}
                 priceLevel={resto.priceLevel}
                 photoUrl={resto.photoUrl}
                 onPress={() => router.push(`/restaurant/${resto.place_id}`)}
-                style={styles.restoCard}
+                index={index}
+                style={{ marginRight: 16 }}
               />
-            )}
-          />
+            ))}
+          </ScrollView>
         ) : (
           <View style={styles.emptySection}>
-            <MaterialIcons name="explore" size={32} color={Colors.onSurfaceVariant} />
+            <MaterialIcons name="explore" size={32} color={ScrapbookColors.ink} style={{ opacity: 0.5 }} />
             <Text style={styles.emptyText}>
               {userLocation ? 'Aucune pépite trouvée à proximité.' : 'Activez la localisation pour découvrir les restos autour de vous.'}
             </Text>
@@ -192,23 +222,26 @@ export default function FeedScreen() {
         )}
       </View>
 
+      <View style={[styles.sectionLabelContainer, { marginTop: Spacing.xl }]}>
+        <MaterialIcons name="menu-book" size={20} color={ScrapbookColors.coral} />
+        <Text style={styles.sectionLabel}>Le carnet du jour</Text>
+      </View>
+
       {/* Feed Toggle */}
       <View style={styles.feedToggleContainer}>
         <TouchableOpacity 
           style={[styles.toggleButton, feedMode === 'all' && styles.toggleButtonActive]}
-          onPress={() => setFeedMode('all')}
+          onPress={() => handleModeChange('all')}
         >
           <Text style={[styles.toggleText, feedMode === 'all' && styles.toggleTextActive]}>Pour Vous</Text>
         </TouchableOpacity>
         <TouchableOpacity 
           style={[styles.toggleButton, feedMode === 'following' && styles.toggleButtonActive]}
-          onPress={() => setFeedMode('following')}
+          onPress={() => handleModeChange('following')}
         >
           <Text style={[styles.toggleText, feedMode === 'following' && styles.toggleTextActive]}>Abonnements</Text>
         </TouchableOpacity>
       </View>
-
-      <Text style={[styles.sectionTitle, { marginTop: Spacing.sm }]}>Activité récente</Text>
     </View>
   );
 
@@ -216,19 +249,16 @@ export default function FeedScreen() {
     if (feedMode === 'following') {
       return (
         <View style={styles.emptySection}>
-          <MaterialIcons name="people-outline" size={48} color={Colors.primary} style={{ marginBottom: Spacing.sm }} />
+          <MaterialIcons name="people-outline" size={48} color={ScrapbookColors.ink} style={{ marginBottom: Spacing.sm, opacity: 0.5 }} />
           <Text style={styles.emptyText}>
             Vos abonnements n'ont encore rien publié.
-          </Text>
-          <Text style={[styles.emptyText, { fontSize: FontSizes.labelLg.fontSize, marginTop: Spacing.xs }]}>
-            Utilisez la loupe en haut à droite pour trouver des amis !
           </Text>
         </View>
       );
     }
     return (
       <View style={styles.emptySection}>
-        <MaterialIcons name="forum" size={48} color={Colors.primary} style={{ marginBottom: Spacing.sm }} />
+        <MaterialIcons name="forum" size={48} color={ScrapbookColors.ink} style={{ marginBottom: Spacing.sm, opacity: 0.5 }} />
         <Text style={styles.emptyText}>
           Aucune activité pour le moment. Soyez le premier à partager votre expérience !
         </Text>
@@ -238,15 +268,6 @@ export default function FeedScreen() {
 
   return (
     <View style={styles.container}>
-      <Tabs.Screen 
-        options={{
-          headerRight: () => (
-            <TouchableOpacity onPress={() => router.push('/search')} style={{ marginRight: Spacing.lg }}>
-              <MaterialIcons name="search" size={28} color={Colors.primary} />
-            </TouchableOpacity>
-          )
-        }} 
-      />
       {loadingActivity ? (
         <View style={{ flex: 1 }}>
           {renderHeader()}
@@ -258,8 +279,9 @@ export default function FeedScreen() {
         </View>
       ) : (
         <FlashList
+          ref={listRef}
           data={filteredActivity}
-          renderItem={({ item }: any) => {
+          renderItem={({ item, index }: any) => {
             const likesCount = item.likes?.length || 0;
             const isLikedByMe = item.likes?.some((l: any) => l.user_id === profile?.id);
 
@@ -277,6 +299,7 @@ export default function FeedScreen() {
                 likesCount={likesCount}
                 isLikedByMe={isLikedByMe}
                 style={styles.reviewCard}
+                index={index}
                 onUserPress={() => {
                   const profileId = (item.profile as any)?.id;
                   if (profileId) {
@@ -288,11 +311,21 @@ export default function FeedScreen() {
               />
             );
           }}
-          ListHeaderComponent={renderHeader}
-          ListEmptyComponent={renderEmpty}
-          contentContainerStyle={{ paddingBottom: 100 }}
-          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refetch} colors={[Colors.primary]} />}
-          ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
+          keyExtractor={(item: any) => item.id}
+          // @ts-ignore - FlashList typing issue in this env
+          estimatedItemSize={400}
+          ListHeaderComponent={renderHeader()}
+          ListEmptyComponent={renderEmpty()}
+          refreshControl={
+            <RefreshControl 
+              refreshing={isRefreshing} 
+              onRefresh={refetch} 
+              colors={[ScrapbookColors.coral]} 
+              tintColor={ScrapbookColors.coral} 
+            />
+          }
+          contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
+          showsVerticalScrollIndicator={false}
         />
       )}
     </View>
@@ -300,61 +333,88 @@ export default function FeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.surfaceCream },
+  container: { 
+    flex: 1, 
+    backgroundColor: ScrapbookColors.kraft,
+  },
+  topbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 20,
+    zIndex: 2,
+  },
+  wordmarkContainer: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  wordmarkText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 25,
+    color: ScrapbookColors.ink,
+    letterSpacing: -0.5,
+  },
+  section: { 
+    paddingHorizontal: 0,
+  },
+  sectionLabelContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    marginBottom: 12,
+    gap: 8,
+  },
+  sectionLabel: {
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 22,
+    color: ScrapbookColors.ink,
+  },
+  carousel: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    paddingTop: 10,
+  },
   feedToggleContainer: {
     flexDirection: 'row',
-    backgroundColor: Colors.surfaceContainerHigh,
-    borderRadius: BorderRadius.full,
-    padding: 4,
-    marginHorizontal: Spacing.containerMargin,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.sm,
+    marginHorizontal: 20,
+    marginBottom: 20,
+    gap: 12,
   },
   toggleButton: {
     flex: 1,
-    paddingVertical: 8,
-    borderRadius: BorderRadius.full,
+    paddingVertical: 10,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
     alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 4 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 4,
   },
   toggleButtonActive: {
-    backgroundColor: Colors.surface,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+    backgroundColor: ScrapbookColors.sunflower,
+    transform: [{ rotate: '-1.5deg' }],
   },
   toggleText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.workSansBold,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
+    opacity: 0.6,
   },
   toggleTextActive: {
-    color: Colors.primary,
-  },
-  section: { paddingHorizontal: Spacing.containerMargin },
-  lastSection: {
-    marginBottom: Spacing.xl,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.titleLg.fontSize,
-    color: Colors.onSurface,
-    paddingHorizontal: Spacing.containerMargin,
-    marginBottom: Spacing.sm,
-  },
-  horizontalScroll: {
-    paddingHorizontal: Spacing.containerMargin,
-    gap: Spacing.md,
-  },
-  restoCard: {
-    marginRight: Spacing.md,
+    opacity: 1,
   },
   activityFeed: {
-    paddingHorizontal: Spacing.containerMargin,
+    paddingHorizontal: 0,
   },
   reviewCard: {
-    marginHorizontal: Spacing.containerMargin,
+    marginBottom: 30,
   },
   emptySection: {
     alignItems: 'center',
@@ -362,11 +422,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
   },
   emptyText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.workSans,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
     textAlign: 'center',
     marginTop: Spacing.sm,
     lineHeight: 22,
+    opacity: 0.8,
   },
 });

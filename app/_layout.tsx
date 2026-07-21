@@ -83,7 +83,6 @@ function RootLayoutNav() {
               <Stack.Screen 
                 name="log-visit" 
                 options={{ 
-                  presentation: 'modal',
                   title: 'Nouvelle Visite',
                   headerShown: true,
                 }} 
@@ -98,6 +97,14 @@ function RootLayoutNav() {
                 name="admin/moderation" 
                 options={{ 
                   title: 'Modération',
+                }} 
+              />
+              <Stack.Screen 
+                name="user/[id]" 
+                options={{ 
+                  title: 'Profil',
+                  headerBackTitle: 'Retour',
+                  headerShown: true,
                 }} 
               />
             </Stack>

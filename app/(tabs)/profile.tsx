@@ -7,7 +7,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import * as Haptics from 'expo-haptics';
 import { useAlert } from '../../contexts/AlertContext';
@@ -23,11 +23,13 @@ const GRADES = [
 
 export default function ProfileScreen() {
   const { profile, signOut, refreshProfile } = useAuth();
+  const queryClient = useQueryClient();
   const [showGradesModal, setShowGradesModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editPseudo, setEditPseudo] = useState('');
   const [editCity, setEditCity] = useState('');
-  const [editVisibility, setEditVisibility] = useState<'public' | 'anonyme'>('public');
+  const [editIsPublic, setEditIsPublic] = useState(true);
+  const [avatarError, setAvatarError] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const { showAlert } = useAlert();
@@ -67,20 +69,21 @@ export default function ProfileScreen() {
     if (!profile) return;
     setEditPseudo(profile.pseudo);
     setEditCity(profile.main_city || '');
-    setEditVisibility(profile.default_visibility as any || 'public');
+    setEditIsPublic(profile.is_public ?? true);
     setShowEditModal(true);
   };
 
   const saveProfile = async () => {
     if (!profile) return;
-    setIsSaving(true);
+    
     try {
+      setIsSaving(true);
       const { error } = await supabase
         .from('profiles')
         .update({
           pseudo: editPseudo.trim(),
           main_city: editCity.trim() || null,
-          default_visibility: editVisibility,
+          is_public: editIsPublic,
         })
         .eq('id', profile.id);
 
@@ -190,8 +193,14 @@ export default function ProfileScreen() {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={changeAvatar} style={styles.avatarContainer} disabled={isUploadingAvatar}>
-            {profile.avatar_url ? (
-              <Image source={{ uri: profile.avatar_url }} style={styles.avatar} contentFit="cover" transition={200} />
+            {profile.avatar_url && !avatarError ? (
+              <Image 
+                source={{ uri: profile.avatar_url }} 
+                style={styles.avatar} 
+                contentFit="cover" 
+                transition={200} 
+                onError={() => setAvatarError(true)}
+              />
             ) : (
               <View style={styles.avatarPlaceholder}>
                 <Text style={styles.avatarInitial}>{profile.pseudo.charAt(0).toUpperCase()}</Text>
@@ -402,21 +411,21 @@ export default function ProfileScreen() {
             </View>
 
             <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>Visibilité par défaut</Text>
+              <Text style={styles.formLabel}>Visibilité de mon profil</Text>
               <View style={styles.visibilityRow}>
                 <TouchableOpacity
-                  style={[styles.visibilityOption, editVisibility === 'public' && styles.visibilityOptionActive]}
-                  onPress={() => setEditVisibility('public')}
+                  style={[styles.visibilityOption, editIsPublic && styles.visibilityOptionActive]}
+                  onPress={() => setEditIsPublic(true)}
                 >
-                  <MaterialIcons name="public" size={18} color={editVisibility === 'public' ? Colors.onPrimary : Colors.onSurfaceVariant} />
-                  <Text style={[styles.visibilityText, editVisibility === 'public' && styles.visibilityTextActive]}>Public</Text>
+                  <MaterialIcons name="public" size={18} color={editIsPublic ? Colors.onPrimary : Colors.onSurfaceVariant} />
+                  <Text style={[styles.visibilityText, editIsPublic && styles.visibilityTextActive]}>Public</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.visibilityOption, editVisibility === 'anonyme' && styles.visibilityOptionActive]}
-                  onPress={() => setEditVisibility('anonyme')}
+                  style={[styles.visibilityOption, !editIsPublic && styles.visibilityOptionActive]}
+                  onPress={() => setEditIsPublic(false)}
                 >
-                  <MaterialIcons name="visibility-off" size={18} color={editVisibility === 'anonyme' ? Colors.onPrimary : Colors.onSurfaceVariant} />
-                  <Text style={[styles.visibilityText, editVisibility === 'anonyme' && styles.visibilityTextActive]}>Anonyme</Text>
+                  <MaterialIcons name="visibility-off" size={18} color={!editIsPublic ? Colors.onPrimary : Colors.onSurfaceVariant} />
+                  <Text style={[styles.visibilityText, !editIsPublic && styles.visibilityTextActive]}>Privé</Text>
                 </TouchableOpacity>
               </View>
             </View>

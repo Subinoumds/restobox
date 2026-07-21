@@ -16,8 +16,10 @@ export interface ReviewCardProps {
   restaurantName: string;
   rating: number;
   reviewText?: string | null;
+  isAnonymous?: boolean;
   style?: ViewStyle;
   onPress?: () => void;
+  onUserPress?: () => void;
 }
 
 export function ReviewCard({
@@ -29,10 +31,17 @@ export function ReviewCard({
   restaurantName,
   rating,
   reviewText,
+  isAnonymous,
   style,
   onPress,
+  onUserPress,
 }: ReviewCardProps) {
   const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
+  const [imageError, setImageError] = useState(false);
+
+  const displayUserName = isAnonymous ? 'Anonyme' : userName;
+  const displayUserAvatar = isAnonymous ? null : userAvatar;
+  const displayOnUserPress = isAnonymous ? undefined : onUserPress;
 
   const handlePress = () => {
     if (onPress) {
@@ -56,20 +65,31 @@ export function ReviewCard({
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.userInfo}>
-            {userAvatar ? (
-              <Image 
-                source={{ uri: userAvatar }} 
-                style={styles.avatar} 
-                transition={200}
-                contentFit="cover"
-              />
-            ) : (
-              <View style={styles.avatarPlaceholder}>
-                <Text style={styles.avatarInitial}>{userName.charAt(0).toUpperCase()}</Text>
-              </View>
-            )}
+            <TouchableOpacity 
+              activeOpacity={displayOnUserPress ? 0.7 : 1}
+              onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
+            >
+              {displayUserAvatar && !imageError ? (
+                <Image 
+                  source={{ uri: displayUserAvatar }} 
+                  style={styles.avatar} 
+                  transition={200}
+                  contentFit="cover"
+                  onError={() => setImageError(true)}
+                />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Text style={styles.avatarInitial}>{displayUserName.charAt(0).toUpperCase()}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
             <View>
-              <Text style={styles.userName}>{userName}</Text>
+              <TouchableOpacity 
+                activeOpacity={displayOnUserPress ? 0.7 : 1}
+                onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
+              >
+                <Text style={styles.userName}>{displayUserName}</Text>
+              </TouchableOpacity>
               <Text style={styles.timeAgo}>{timeAgo}</Text>
             </View>
           </View>

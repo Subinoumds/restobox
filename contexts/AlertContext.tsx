@@ -72,42 +72,39 @@ export const AlertProvider = ({ children }: { children: ReactNode }) => {
   return (
     <AlertContext.Provider value={{ showAlert }}>
       {children}
-      <Modal
-        visible={alertState.visible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={hideAlert}
-      >
-        <TouchableWithoutFeedback onPress={hideAlert}>
-          <View style={styles.overlay}>
-            <TouchableWithoutFeedback onPress={() => {}}>
-              <View style={styles.alertContainer}>
-                <Text style={styles.title}>{alertState.title}</Text>
-                {alertState.message ? (
-                  <Text style={styles.message}>{alertState.message}</Text>
-                ) : null}
-                <View style={styles.buttonContainer}>
-                  {alertState.buttons.map((button, index) => (
-                    <Button
-                      key={index}
-                      title={button.text}
-                      onPress={() => handleButtonPress(button)}
-                      variant={getVariantForStyle(button.style)}
-                      size="md"
-                      style={[
-                        styles.button,
-                        alertState.buttons.length === 2 ? { flex: 1 } : { width: '100%' },
-                        alertState.buttons.length === 2 && index === 0 ? { marginRight: Spacing.sm } : undefined,
-                        alertState.buttons.length > 2 && index > 0 ? { marginTop: Spacing.sm } : undefined
-                      ]}
-                    />
-                  ))}
+      {alertState.visible && (
+        <Modal transparent visible={alertState.visible} animationType="fade" onRequestClose={hideAlert}>
+          <TouchableWithoutFeedback onPress={hideAlert}>
+            <View style={styles.overlay}>
+              <TouchableWithoutFeedback onPress={() => {}}>
+                <View style={styles.alertContainer}>
+                  <Text style={styles.title}>{alertState.title}</Text>
+                  {alertState.message ? (
+                    <Text style={styles.message}>{alertState.message}</Text>
+                  ) : null}
+                  <View style={styles.buttonContainer}>
+                    {alertState.buttons.map((button, index) => (
+                      <Button
+                        key={index}
+                        title={button.text}
+                        onPress={() => handleButtonPress(button)}
+                        variant={getVariantForStyle(button.style)}
+                        size="md"
+                        style={([
+                          styles.button,
+                          alertState.buttons.length === 2 ? { flex: 1 } : { width: '100%' },
+                          alertState.buttons.length === 2 && index === 0 ? { marginRight: Spacing.sm } : undefined,
+                          alertState.buttons.length > 2 && index > 0 ? { marginTop: Spacing.sm } : undefined
+                        ] as any)}
+                      />
+                    ))}
+                  </View>
                 </View>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
+      )}
     </AlertContext.Provider>
   );
 };

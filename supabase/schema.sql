@@ -356,3 +356,7 @@ UPDATE public.profiles SET is_admin = true WHERE pseudo = 'votre_pseudo';
 -- ============================================================
 -- Run this in your Supabase dashboard to support multiple food photos
 ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS food_photos text[];
+
+-- Run this in your Supabase dashboard to support anonymous reviews and private profiles
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_public boolean DEFAULT true;
+ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS is_anonymous boolean DEFAULT false;

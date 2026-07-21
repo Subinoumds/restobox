@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet, ViewStyle } from 'react-native';
+import { View, Text, Image, StyleSheet, ViewStyle, TouchableOpacity } from 'react-native';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 
@@ -12,6 +12,7 @@ export interface RankingRowProps {
   subtext?: string;
   isCurrentUser?: boolean;
   style?: ViewStyle;
+  onPress?: () => void;
 }
 
 export function RankingRow({
@@ -23,17 +24,22 @@ export function RankingRow({
   subtext,
   isCurrentUser,
   style,
+  onPress,
 }: RankingRowProps) {
   const isPodium = rank <= 3;
   const displayName = userName || restaurantName || 'Anonyme';
   
   return (
-    <View style={[
-      styles.container, 
-      isPodium && styles.podiumContainer,
-      isCurrentUser && styles.currentUserContainer,
-      style
-    ]}>
+    <TouchableOpacity 
+      style={[
+        styles.container, 
+        isPodium && styles.podiumContainer,
+        isCurrentUser && styles.currentUserContainer,
+        style
+      ]}
+      activeOpacity={onPress ? 0.7 : 1}
+      onPress={onPress}
+    >
       {/* Rank Indicator */}
       <View style={styles.rankContainer}>
         {isPodium ? (
@@ -77,7 +83,7 @@ export function RankingRow({
           <MaterialIcons name="star" size={14} color={Colors.star} style={{ marginLeft: 4 }} />
         )}
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 

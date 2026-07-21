@@ -29,7 +29,8 @@ export default function LogVisitScreen() {
   const [review, setReview] = useState('');
   const [receiptPhoto, setReceiptPhoto] = useState<string | null>(null);
   const [foodPhotos, setFoodPhotos] = useState<string[]>([]);
-  const [visibility, setVisibility] = useState<'public' | 'anonyme'>(profile?.default_visibility === 'anonyme' ? 'anonyme' : 'public');
+  const [visibility, setVisibility] = useState<'public' | 'anonyme'>('public');
+  const [isAnonymous, setIsAnonymous] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [selectedRestaurant, setSelectedRestaurant] = useState<{ id: string, name: string } | null>(null);
@@ -238,19 +239,20 @@ export default function LogVisitScreen() {
         }
       }
 
-      const { error } = await supabase.from('visits').insert({
+      const { error: visitError } = await supabase.from('visits').insert({
         user_id: user.id,
         restaurant_id: finalRestoId,
         rating,
-        review_text: review || null,
+        review_text: review.trim() || null,
         receipt_photo_url: receiptUrl,
         food_photo_url: uploadedFoodUrls.length > 0 ? uploadedFoodUrls[0] : null,
-        food_photos: uploadedFoodUrls, // Array column
-        visibility: visibility,
-        status: 'en_attente'
+        food_photos: uploadedFoodUrls,
+        visibility,
+        is_anonymous: isAnonymous,
+        status: 'en_attente',
       });
       
-      if (error) throw error;
+      if (visitError) throw visitError;
       
       showAlert(
         'Visite enregistrée !', 
@@ -373,9 +375,9 @@ export default function LogVisitScreen() {
 
         {/* Visibility */}
         <View style={styles.section}>
-          <Text style={styles.label}>Affichage de l'avis</Text>
+          <Text style={styles.label}>Visibilité de l'avis</Text>
           <Text style={styles.visibilityDescription}>
-            Voulez-vous afficher cet avis publiquement ou le garder pour votre journal personnel ? (Votre note comptera toujours dans la moyenne du restaurant).
+            Voulez-vous afficher cet avis publiquement ou le garder pour votre journal personnel ?
           </Text>
           
           <View style={styles.visibilityOptions}>
@@ -389,12 +391,41 @@ export default function LogVisitScreen() {
 
             <TouchableOpacity 
               style={[styles.visibilityBtn, visibility === 'anonyme' && styles.visibilityBtnActive]}
-              onPress={() => setVisibility('anonyme')}
+              onPress={() => {
+                setVisibility('anonyme');
+                setIsAnonymous(false);
+              }}
             >
               <MaterialIcons name="lock-outline" size={24} color={visibility === 'anonyme' ? Colors.onPrimary : Colors.onSurfaceVariant} />
               <Text style={[styles.visibilityBtnText, visibility === 'anonyme' && styles.visibilityBtnTextActive]}>Privé (Journal)</Text>
             </TouchableOpacity>
           </View>
+
+          {visibility === 'public' && (
+            <View style={{ marginTop: Spacing.lg }}>
+              <Text style={styles.label}>Afficher mon identité ?</Text>
+              <Text style={styles.visibilityDescription}>
+                L'avis sera public, mais vous pouvez choisir de masquer votre nom et photo de profil.
+              </Text>
+              <View style={styles.visibilityOptions}>
+                <TouchableOpacity 
+                  style={[styles.visibilityBtn, !isAnonymous && styles.visibilityBtnActive]}
+                  onPress={() => setIsAnonymous(false)}
+                >
+                  <MaterialIcons name="person" size={24} color={!isAnonymous ? Colors.onPrimary : Colors.onSurfaceVariant} />
+                  <Text style={[styles.visibilityBtnText, !isAnonymous && styles.visibilityBtnTextActive]}>En mon nom</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={[styles.visibilityBtn, isAnonymous && styles.visibilityBtnActive]}
+                  onPress={() => setIsAnonymous(true)}
+                >
+                  <MaterialIcons name="visibility-off" size={24} color={isAnonymous ? Colors.onPrimary : Colors.onSurfaceVariant} />
+                  <Text style={[styles.visibilityBtnText, isAnonymous && styles.visibilityBtnTextActive]}>Anonymement</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
         </View>
 
         {/* Submit */}
@@ -426,6 +457,10 @@ export default function LogVisitScreen() {
               language: 'fr',
               types: 'restaurant|cafe|bakery',
               components: 'country:fr',
+            }}
+            textInputProps={{
+              placeholderTextColor: Colors.onSurfaceVariant,
+              style: { color: Colors.onSurface, flex: 1, fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize }
             }}
             styles={{
               container: { flex: 1, padding: Spacing.md },

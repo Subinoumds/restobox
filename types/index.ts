@@ -10,6 +10,7 @@ export interface Profile {
   avatar_url: string | null;
   main_city: string | null;
   default_visibility: VisibilityMode;
+  is_public?: boolean;
   is_admin: boolean;
   created_at: string;
 }
@@ -34,7 +35,9 @@ export interface Visit {
   review_text: string | null;
   receipt_photo_url: string;
   food_photo_url: string | null;
+  food_photos?: string[];
   visibility: VisibilityMode;
+  is_anonymous?: boolean;
   status: VisitStatus;
   reject_reason: string | null;
   visited_at: string;

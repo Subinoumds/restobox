@@ -16,7 +16,7 @@ import { ActivityIndicator } from 'react-native';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function ModerationScreen() {
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
   const queryClient = useQueryClient();
   const [rejectReason, setRejectReason] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -117,6 +117,12 @@ export default function ModerationScreen() {
     return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   };
 
+  const getAuthUrl = (url: string) => {
+    if (!url) return '';
+    // Convert public URL to authenticated endpoint
+    return url.replace('/object/public/', '/object/authenticated/');
+  };
+
   return (
     <View style={styles.container}>
       {/* Header */}
@@ -186,9 +192,17 @@ export default function ModerationScreen() {
                 {/* Receipt — PRIMARY */}
                 <TouchableOpacity
                   style={styles.photoCard}
-                  onPress={() => setZoomedImage(item.receipt_photo_url)}
+                  onPress={() => setZoomedImage(getAuthUrl(item.receipt_photo_url))}
                 >
-                  <Image source={{ uri: item.receipt_photo_url }} style={styles.photoImage} contentFit="cover" transition={200} />
+                  <Image 
+                    source={{ 
+                      uri: getAuthUrl(item.receipt_photo_url),
+                      headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : undefined
+                    }} 
+                    style={styles.photoImage} 
+                    contentFit="cover" 
+                    transition={200} 
+                  />
                   <View style={styles.photoLabel}>
                     <MaterialIcons name="receipt" size={14} color={Colors.onPrimary} />
                     <Text style={styles.photoLabelText}>Ticket</Text>
@@ -276,7 +290,7 @@ export default function ModerationScreen() {
       />
 
       {/* Image Zoom Modal */}
-      <Modal visible={!!zoomedImage} transparent animationType="fade">
+      <Modal visible={!!zoomedImage} transparent animationType="fade" onRequestClose={() => setZoomedImage(null)}>
         <TouchableOpacity
           style={styles.zoomModal}
           activeOpacity={1}
@@ -287,7 +301,10 @@ export default function ModerationScreen() {
           </TouchableOpacity>
           {zoomedImage && (
             <Image
-              source={{ uri: zoomedImage }}
+              source={{ 
+                uri: zoomedImage,
+                headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : undefined
+              }}
               style={styles.zoomedImage}
               contentFit="contain"
               transition={200}

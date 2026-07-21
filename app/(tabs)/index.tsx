@@ -74,7 +74,7 @@ export default function FeedScreen() {
       const { data, error } = await supabase
         .from('visits')
         .select(`
-          id, rating, review_text, food_photo_url, created_at, status, visibility,
+          id, rating, review_text, food_photo_url, created_at, status, visibility, is_anonymous,
           restaurant:restaurants(id, name, google_place_id),
           profile:profiles(id, pseudo, avatar_url)
         `)
@@ -157,7 +157,14 @@ export default function FeedScreen() {
                 restaurantName={(item.restaurant as any)?.name || 'Restaurant'}
                 rating={Number(item.rating)}
                 reviewText={item.review_text}
+                isAnonymous={item.is_anonymous}
                 style={styles.reviewCard}
+                onUserPress={() => {
+                  const profileId = (item.profile as any)?.id;
+                  if (profileId) {
+                    router.push(`/user/${profileId}`);
+                  }
+                }}
               />
             ))
           ) : (

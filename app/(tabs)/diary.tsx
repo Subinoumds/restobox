@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { View, StyleSheet, SectionList, ActivityIndicator, Text, TouchableOpacity, ScrollView, Modal, SafeAreaView, Dimensions, Alert } from 'react-native';
 import { router } from 'expo-router';
 import { Colors, Spacing, Fonts, FontSizes, BorderRadius, Shadows } from '../../constants/Colors';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAlert } from '../../contexts/AlertContext';
@@ -12,6 +12,7 @@ import { StarRating } from '../../components/ui/StarRating';
 
 export default function DiaryScreen() {
   const { user, profile } = useAuth();
+  const queryClient = useQueryClient();
   const { showAlert } = useAlert();
   const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);
   const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
@@ -83,7 +84,7 @@ export default function DiaryScreen() {
         .eq('id', visitId);
 
       if (error) throw error;
-      await refetch();
+      await queryClient.invalidateQueries(); // Clear all caches to avoid stale public profiles
     } catch (e: any) {
       showAlert('Erreur', 'Impossible de modifier la visibilité.');
     } finally {
@@ -109,7 +110,7 @@ export default function DiaryScreen() {
                 .eq('id', visitId);
 
               if (error) throw error;
-              await refetch();
+              await queryClient.invalidateQueries(); // Clear all caches
             } catch (e: any) {
               showAlert('Erreur', 'Impossible de supprimer cet avis.');
             } finally {

@@ -36,7 +36,7 @@ export default function AllReviewsScreen() {
       let query = supabase
         .from('visits')
         .select(`
-          id, rating, review_text, food_photo_url, created_at, status, visibility,
+          id, rating, review_text, food_photo_url, created_at, status, visibility, is_anonymous,
           profile:profiles(id, pseudo, avatar_url)
         `)
         .eq('restaurant_id', resto.id)
@@ -186,7 +186,13 @@ export default function AllReviewsScreen() {
               restaurantName={restaurantName || ''}
               rating={Number(item.rating)}
               reviewText={item.review_text}
+              isAnonymous={item.is_anonymous}
               style={styles.reviewCard}
+              onUserPress={() => {
+                if (item.visibility !== 'anonyme' && !item.is_anonymous && (item.profile as any)?.id) {
+                  router.push(`/user/${(item.profile as any).id}`);
+                }
+              }}
             />
           )}
         />

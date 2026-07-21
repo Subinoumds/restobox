@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../../constants/Colors';
 import { RankingRow } from '../../components/RankingRow';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -13,6 +14,7 @@ type ScopeTab = 'city' | 'national';
 
 export default function RankingsScreen() {
   const { profile } = useAuth();
+  const router = useRouter();
   const [activeRankingTab, setActiveRankingTab] = useState<RankingTab>('restos');
   const [activeScopeTab, setActiveScopeTab] = useState<ScopeTab>('city');
   const [currentCity, setCurrentCity] = useState<string>(profile?.main_city || 'Paris');
@@ -191,6 +193,11 @@ export default function RankingsScreen() {
                 avatarUrl={item.avatar_url}
                 score={score}
                 subtext="Restos uniques validés"
+                onPress={() => {
+                  if (item.user_id) {
+                    router.push(`/user/${item.user_id}`);
+                  }
+                }}
               />
             );
           })

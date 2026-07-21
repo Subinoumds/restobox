@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Dimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { ReviewCard } from '../../components/ReviewCard';
+import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { Button } from '../../components/ui/Button';
+import { FlashList } from '@shopify/flash-list';
+import { useAuth } from '../../contexts/AuthContext';
 
 const GRADES = [
   { title: 'Foodie Novice', icon: '🍽️', color: '#9CA3AF', min: 0, desc: 'Bienvenue ! Vous débutez votre aventure gastronomique.' },
@@ -21,6 +24,8 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [avatarError, setAvatarError] = useState(false);
 
   // Fetch Profile
@@ -61,7 +66,8 @@ export default function UserProfileScreen() {
         .from('visits')
         .select(`
           id, rating, review_text, receipt_photo_url, food_photo_url, created_at, status, visibility,
-          restaurant:restaurants(id, name, city)
+          restaurant:restaurants(id, name, city),
+          likes(user_id)
         `)
         .eq('user_id', id as string)
         .eq('status', 'valide')
@@ -75,7 +81,7 @@ export default function UserProfileScreen() {
     enabled: !!id,
   });
 
-  if (loadingProfile || loadingStats || loadingVisits) {
+  if (loadingProfile || loadingStats) {
     return (
       <View style={styles.centerContainer}>
         <ActivityIndicator size="large" color={Colors.primary} />
@@ -114,8 +120,37 @@ export default function UserProfileScreen() {
 
   const currentGrade = getCurrentGrade(visitCount);
 
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+  const handleLike = async (visitId: string, isCurrentlyLiked: boolean) => {
+    if (!user) return;
+    
+    // Optimistic update
+    queryClient.setQueryData(['user-public-visits', id], (oldData: any[]) => {
+      if (!oldData) return oldData;
+      return oldData.map(visit => {
+        if (visit.id === visitId) {
+          const newLikes = isCurrentlyLiked 
+            ? visit.likes.filter((l: any) => l.user_id !== user.id)
+            : [...(visit.likes || []), { user_id: user.id }];
+          return { ...visit, likes: newLikes };
+        }
+        return visit;
+      });
+    });
+
+    try {
+      if (isCurrentlyLiked) {
+        await supabase.from('likes').delete().match({ visit_id: visitId, user_id: user.id });
+      } else {
+        await supabase.from('likes').insert({ visit_id: visitId, user_id: user.id });
+      }
+    } catch (error) {
+      console.error('Error toggling like:', error);
+      queryClient.invalidateQueries({ queryKey: ['user-public-visits', id] });
+    }
+  };
+
+  const renderHeader = () => (
+    <View>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.avatarContainer}>
@@ -166,43 +201,67 @@ export default function UserProfileScreen() {
           <Text style={styles.statLabel}>Note{'\n'}Moyenne</Text>
         </View>
       </View>
+      <Text style={[styles.sectionTitle, { marginLeft: Spacing.containerMargin, marginTop: Spacing.xl, marginBottom: Spacing.md }]}>Ses avis publics</Text>
+    </View>
+  );
 
-      {/* Public Visits */}
-      <View style={styles.visitsSection}>
-        <Text style={styles.sectionTitle}>Ses avis publics</Text>
-        
-        {!visits || visits.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <MaterialIcons name="speaker-notes-off" size={48} color={Colors.outlineVariant} />
-            <Text style={styles.emptyText}>Cet utilisateur n'a aucun avis public.</Text>
-          </View>
-        ) : (
-          <View style={styles.feed}>
-            {visits.map((visit) => {
-              const d = new Date(visit.created_at);
-              const dateStr = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-              
-              return (
-                <ReviewCard
-                  key={visit.id}
-                  userName={profile.pseudo}
-                  userAvatar={profile.avatar_url}
-                  timeAgo={dateStr}
-                  status={visit.status as any}
-                  photoUrl={visit.food_photo_url || ''}
-                  restaurantName={(visit.restaurant as any)?.name || 'Restaurant'}
-                  rating={Number(visit.rating)}
-                  reviewText={visit.review_text}
-                  isAnonymous={false}
-                  style={styles.reviewCard}
-                  onPress={() => router.push(`/restaurant/${(visit.restaurant as any)?.id}`)}
-                />
-              );
-            })}
-          </View>
-        )}
+  const renderEmpty = () => {
+    if (loadingVisits) return null;
+    return (
+      <View style={styles.emptyContainer}>
+        <MaterialIcons name="speaker-notes-off" size={48} color={Colors.outlineVariant} />
+        <Text style={styles.emptyText}>Cet utilisateur n'a aucun avis public.</Text>
       </View>
-    </ScrollView>
+    );
+  };
+
+  return (
+    <View style={styles.container}>
+      <FlashList
+        data={loadingVisits ? [1, 2, 3] : (visits || [])}
+        renderItem={({ item, index }: any) => {
+          if (loadingVisits) {
+            return (
+              <View style={{ paddingHorizontal: Spacing.containerMargin, paddingBottom: Spacing.md }}>
+                <ReviewSkeleton />
+              </View>
+            );
+          }
+
+          const visit = item;
+          const d = new Date(visit.created_at);
+          const dateStr = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+          const likesCount = visit.likes?.length || 0;
+          const isLikedByMe = visit.likes?.some((l: any) => l.user_id === user?.id);
+          
+          return (
+            <View style={{ paddingHorizontal: Spacing.containerMargin, paddingBottom: Spacing.sm }}>
+              <ReviewCard
+                userName={profile.pseudo}
+                userAvatar={profile.avatar_url}
+                timeAgo={dateStr}
+                status={visit.status as any}
+                photoUrl={visit.food_photo_url || ''}
+                restaurantName={(visit.restaurant as any)?.name || 'Restaurant'}
+                rating={Number(visit.rating)}
+                reviewText={visit.review_text}
+                isAnonymous={false}
+                likesCount={likesCount}
+                isLikedByMe={isLikedByMe}
+                style={styles.reviewCard}
+                onPress={() => router.push(`/restaurant/${(visit.restaurant as any)?.id}`)}
+                onLikePress={() => handleLike(visit.id, isLikedByMe)}
+              />
+            </View>
+          );
+        }}
+        keyExtractor={(item: any) => item.id}
+        ListHeaderComponent={renderHeader}
+        ListEmptyComponent={renderEmpty}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      />
+    </View>
   );
 }
 

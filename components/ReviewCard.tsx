@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ViewStyle, TouchableOpacity, Modal, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, ViewStyle, TouchableOpacity, Modal, SafeAreaView, Share } from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming } from 'react-native-reanimated';
@@ -74,6 +74,22 @@ export function ReviewCard({
       withTiming(1, { duration: 100 })
     );
     if (onLikePress) onLikePress();
+  };
+
+  const handleShare = async () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const message = isAnonymous 
+        ? `Découvre un avis sur ${restaurantName} (Note : ${rating.toFixed(1)}/5) sur Miamboxd !`
+        : `Découvre l'avis de ${userName} sur ${restaurantName} (Note : ${rating.toFixed(1)}/5) sur Miamboxd !`;
+      
+      await Share.share({
+        message,
+        title: `Avis sur ${restaurantName}`,
+      });
+    } catch (error) {
+      console.error('Share error:', error);
+    }
   };
 
   return (
@@ -171,6 +187,14 @@ export function ReviewCard({
               <Text style={[styles.likeCount, isLikedByMe && styles.likeCountActive]}>
                 {likesCount}
               </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={styles.shareButton} 
+              onPress={handleShare}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="ios-share" size={22} color={Colors.onSurfaceVariant} />
             </TouchableOpacity>
           </View>
         )}
@@ -317,6 +341,8 @@ const styles = StyleSheet.create({
   },
   interactionBar: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     padding: Spacing.md,
     paddingTop: Spacing.sm,
     borderTopWidth: 1,
@@ -334,5 +360,8 @@ const styles = StyleSheet.create({
   },
   likeCountActive: {
     color: Colors.error,
+  },
+  shareButton: {
+    padding: Spacing.xs,
   },
 });

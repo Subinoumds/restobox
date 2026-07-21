@@ -1,12 +1,16 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { useLocalSearchParams, router } from 'expo-router';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
+import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReviewCard } from '../../components/ReviewCard';
+import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { StarRating } from '../../components/ui/StarRating';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { FlashList } from '@shopify/flash-list';
+import { useAuth } from '../../contexts/AuthContext';
 
 type SortOption = 'recent' | 'best' | 'worst';
 
@@ -18,8 +22,18 @@ const SORT_OPTIONS: { key: SortOption; label: string; icon: string }[] = [
 
 export default function AllReviewsScreen() {
   const { googlePlaceId, restaurantName } = useLocalSearchParams<{ googlePlaceId: string; restaurantName: string }>();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const listRef = useRef<any>(null);
   const [sortBy, setSortBy] = useState<SortOption>('recent');
   const [filterVisibility, setFilterVisibility] = useState<'all' | 'public' | 'anonyme'>('all');
+
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollToOffset({ offset: 0, animated: true });
+    }
+  }, [sortBy, filterVisibility]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['all-reviews', googlePlaceId, sortBy, filterVisibility],
@@ -37,7 +51,8 @@ export default function AllReviewsScreen() {
         .from('visits')
         .select(`
           id, rating, review_text, food_photo_url, created_at, status, visibility, is_anonymous,
-          profile:profiles(id, pseudo, avatar_url)
+          profile:profiles(id, pseudo, avatar_url),
+          likes(user_id)
         `)
         .eq('restaurant_id', resto.id)
         .eq('status', 'valide');
@@ -82,51 +97,74 @@ export default function AllReviewsScreen() {
   const distribution = data?.distribution || [0, 0, 0, 0, 0];
   const maxDistribution = Math.max(...distribution, 1);
 
-  return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-          <MaterialIcons name="arrow-back" size={24} color={Colors.primary} />
-        </TouchableOpacity>
-        <View style={styles.headerTextContainer}>
-          <Text style={styles.headerTitle} numberOfLines={1}>{restaurantName}</Text>
-          <Text style={styles.headerSubtitle}>{count} avis Restobox</Text>
+  const handleLike = async (visitId: string, isCurrentlyLiked: boolean) => {
+    if (!user) return;
+    
+    // Optimistic update
+    queryClient.setQueryData(['all-reviews', googlePlaceId, sortBy, filterVisibility], (oldData: any) => {
+      if (!oldData || !oldData.reviews) return oldData;
+      return {
+        ...oldData,
+        reviews: oldData.reviews.map((visit: any) => {
+          if (visit.id === visitId) {
+            const newLikes = isCurrentlyLiked 
+              ? visit.likes.filter((l: any) => l.user_id !== user.id)
+              : [...(visit.likes || []), { user_id: user.id }];
+            return { ...visit, likes: newLikes };
+          }
+          return visit;
+        })
+      };
+    });
+
+    try {
+      if (isCurrentlyLiked) {
+        await supabase.from('likes').delete().match({ visit_id: visitId, user_id: user.id });
+      } else {
+        await supabase.from('likes').insert({ visit_id: visitId, user_id: user.id });
+      }
+    } catch (error) {
+      console.error('Error toggling like:', error);
+      queryClient.invalidateQueries({ queryKey: ['all-reviews', googlePlaceId, sortBy, filterVisibility] });
+    }
+  };
+
+  const renderStatsCard = () => {
+    if (avg == null) return null;
+    return (
+      <View style={styles.statsCard}>
+        <View style={styles.statsLeft}>
+          <Text style={styles.statsBigNumber}>{avg.toFixed(1)}</Text>
+          <StarRating rating={avg} size={20} />
+          <Text style={styles.statsSubtext}>{count} avis</Text>
+        </View>
+        <View style={styles.statsRight}>
+          {[5, 4, 3, 2, 1].map((star) => (
+            <View key={star} style={styles.distributionRow}>
+              <Text style={styles.distributionLabel}>{star}</Text>
+              <MaterialIcons name="star" size={12} color={Colors.star} />
+              <View style={styles.distributionBarBg}>
+                <View
+                  style={[
+                    styles.distributionBarFill,
+                    { width: `${(distribution[star - 1] / maxDistribution) * 100}%` },
+                  ]}
+                />
+              </View>
+              <Text style={styles.distributionCount}>{distribution[star - 1]}</Text>
+            </View>
+          ))}
         </View>
       </View>
+    );
+  };
 
-      {/* Stats Card */}
-      {avg != null && (
-        <View style={styles.statsCard}>
-          <View style={styles.statsLeft}>
-            <Text style={styles.statsBigNumber}>{avg.toFixed(1)}</Text>
-            <StarRating rating={avg} size={20} />
-            <Text style={styles.statsSubtext}>{count} avis</Text>
-          </View>
-          <View style={styles.statsRight}>
-            {[5, 4, 3, 2, 1].map((star) => (
-              <View key={star} style={styles.distributionRow}>
-                <Text style={styles.distributionLabel}>{star}</Text>
-                <MaterialIcons name="star" size={12} color={Colors.star} />
-                <View style={styles.distributionBarBg}>
-                  <View
-                    style={[
-                      styles.distributionBarFill,
-                      { width: `${(distribution[star - 1] / maxDistribution) * 100}%` },
-                    ]}
-                  />
-                </View>
-                <Text style={styles.distributionCount}>{distribution[star - 1]}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      )}
-
+  const renderFiltersSection = () => (
+    <View style={styles.filtersWrapper}>
       {/* Sort Options */}
       <View style={styles.sortContainer}>
         <Text style={styles.sortLabel}>Trier par</Text>
-        <View style={styles.sortChips}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortChips}>
           {SORT_OPTIONS.map((opt) => (
             <TouchableOpacity
               key={opt.key}
@@ -143,11 +181,11 @@ export default function AllReviewsScreen() {
               </Text>
             </TouchableOpacity>
           ))}
-        </View>
+        </ScrollView>
       </View>
 
       {/* Visibility Filter */}
-      <View style={styles.filterRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
         {(['all', 'public', 'anonyme'] as const).map((vis) => (
           <TouchableOpacity
             key={vis}
@@ -159,44 +197,96 @@ export default function AllReviewsScreen() {
             </Text>
           </TouchableOpacity>
         ))}
+      </ScrollView>
+    </View>
+  );
+
+  const listData = useMemo(() => {
+    const arr: any[] = [];
+    if (avg != null) arr.push({ id: 'header_stats', type: 'stats' });
+    arr.push({ id: 'header_filters', type: 'filters' });
+    
+    if (isLoading) {
+      arr.push({ id: 'skel_1', type: 'skeleton' }, { id: 'skel_2', type: 'skeleton' }, { id: 'skel_3', type: 'skeleton' });
+    } else {
+      arr.push(...reviews.map((r: any) => ({ ...r, type: 'review' })));
+    }
+    return arr;
+  }, [avg, isLoading, reviews]);
+
+  const stickyIndex = avg != null ? 1 : 0;
+
+  return (
+    <View style={styles.container}>
+      <Stack.Screen options={{ headerShown: false }} />
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 10, 50) }]}>
+        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+          <MaterialIcons name="arrow-back" size={24} color={Colors.primary} />
+        </TouchableOpacity>
+        <View style={styles.headerTextContainer}>
+          <Text style={styles.headerTitle} numberOfLines={1}>{restaurantName}</Text>
+          <Text style={styles.headerSubtitle}>{count} avis Restobox</Text>
+        </View>
       </View>
 
       {/* Reviews List */}
-      {isLoading ? (
-        <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: Spacing.xl }} />
-      ) : (
-        <FlatList
-          data={reviews}
+      <View style={{ flex: 1 }}>
+        <FlashList
+          ref={listRef}
+          data={listData}
+          stickyHeaderIndices={[stickyIndex]}
+          getItemType={(item: any) => item.type}
           keyExtractor={(item: any) => item.id}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <MaterialIcons name="rate-review" size={48} color={Colors.onSurfaceVariant} />
-              <Text style={styles.emptyText}>Aucun avis trouvé</Text>
-              <Text style={styles.emptySubtext}>Changez vos filtres ou soyez le premier à donner votre avis !</Text>
-            </View>
+            !isLoading ? (
+              <View style={styles.emptyState}>
+                <MaterialIcons name="rate-review" size={48} color={Colors.onSurfaceVariant} />
+                <Text style={styles.emptyText}>Aucun avis trouvé</Text>
+                <Text style={styles.emptySubtext}>Changez vos filtres ou soyez le premier à donner votre avis !</Text>
+              </View>
+            ) : null
           }
-          renderItem={({ item }: { item: any }) => (
-            <ReviewCard
-              userName={item.visibility === 'anonyme' ? 'Anonyme' : (item.profile as any)?.pseudo || 'Utilisateur'}
-              userAvatar={item.visibility === 'anonyme' ? null : (item.profile as any)?.avatar_url || null}
-              timeAgo={new Date(item.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
-              status={item.status}
-              photoUrl={item.food_photo_url || ''}
-              restaurantName={restaurantName || ''}
-              rating={Number(item.rating)}
-              reviewText={item.review_text}
-              isAnonymous={item.is_anonymous}
-              style={styles.reviewCard}
-              onUserPress={() => {
-                if (item.visibility !== 'anonyme' && !item.is_anonymous && (item.profile as any)?.id) {
-                  router.push(`/user/${(item.profile as any).id}`);
-                }
-              }}
-            />
-          )}
+          renderItem={({ item }: { item: any }) => {
+            if (item.type === 'stats') return renderStatsCard();
+            if (item.type === 'filters') return renderFiltersSection();
+            if (item.type === 'skeleton') {
+              return (
+                <View style={{ marginBottom: Spacing.sm }}>
+                  <ReviewSkeleton />
+                </View>
+              );
+            }
+
+            const likesCount = item.likes?.length || 0;
+            const isLikedByMe = item.likes?.some((l: any) => l.user_id === user?.id);
+
+            return (
+              <ReviewCard
+                userName={item.visibility === 'anonyme' ? 'Anonyme' : (item.profile as any)?.pseudo || 'Utilisateur'}
+                userAvatar={item.visibility === 'anonyme' ? null : (item.profile as any)?.avatar_url || null}
+                timeAgo={new Date(item.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                status={item.status}
+                photoUrl={item.food_photo_url || ''}
+                restaurantName={restaurantName || ''}
+                rating={Number(item.rating)}
+                reviewText={item.review_text}
+                isAnonymous={item.is_anonymous}
+                likesCount={likesCount}
+                isLikedByMe={isLikedByMe}
+                style={styles.reviewCard}
+                onUserPress={() => {
+                  if (item.visibility !== 'anonyme' && !item.is_anonymous && (item.profile as any)?.id) {
+                    router.push(`/user/${(item.profile as any).id}`);
+                  }
+                }}
+                onLikePress={() => handleLike(item.id, isLikedByMe)}
+              />
+            );
+          }}
         />
-      )}
+      </View>
     </View>
   );
 }
@@ -209,12 +299,9 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 50,
-    paddingBottom: Spacing.md,
+    paddingBottom: Spacing.sm,
     paddingHorizontal: Spacing.containerMargin,
     backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
   },
   backButton: {
     width: 40,
@@ -240,6 +327,7 @@ const styles = StyleSheet.create({
   statsCard: {
     flexDirection: 'row',
     margin: Spacing.containerMargin,
+    marginTop: 0,
     backgroundColor: Colors.surfaceContainerLowest,
     borderRadius: BorderRadius.xl,
     padding: Spacing.lg,
@@ -300,19 +388,25 @@ const styles = StyleSheet.create({
     width: 20,
     textAlign: 'right',
   },
+  filtersWrapper: {
+    backgroundColor: Colors.surfaceCream,
+    paddingBottom: Spacing.xs,
+  },
   sortContainer: {
-    paddingHorizontal: Spacing.containerMargin,
     marginBottom: Spacing.sm,
+    paddingTop: Spacing.sm,
   },
   sortLabel: {
     fontFamily: Fonts.bodySemiBold,
     fontSize: FontSizes.labelMd.fontSize,
     color: Colors.onSurfaceVariant,
     marginBottom: Spacing.xs,
+    paddingHorizontal: Spacing.containerMargin,
   },
   sortChips: {
     flexDirection: 'row',
     gap: Spacing.sm,
+    paddingHorizontal: Spacing.containerMargin,
   },
   sortChip: {
     flexDirection: 'row',
@@ -340,7 +434,7 @@ const styles = StyleSheet.create({
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: Spacing.containerMargin,
-    marginBottom: Spacing.md,
+    paddingBottom: Spacing.md,
     gap: Spacing.sm,
   },
   filterChip: {
@@ -364,6 +458,7 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: Spacing.containerMargin,
     paddingBottom: Spacing.xl * 2,
+    paddingTop: Spacing.sm,
   },
   reviewCard: {
     marginBottom: Spacing.md,

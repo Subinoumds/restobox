@@ -4,16 +4,20 @@ import { Image } from 'expo-image';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
-import { ReviewCard } from '../../components/ReviewCard';
-import { Button } from '../../components/ui/Button';
-import { StarRating } from '../../components/ui/StarRating';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { ReviewCard } from '../../components/ReviewCard';
+import { ReviewSkeleton } from '../../components/ReviewSkeleton';
+import { StarRating } from '../../components/ui/StarRating';
+import { Button } from '../../components/ui/Button';
+import { useAuth } from '../../contexts/AuthContext';
 
 const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
 
 export default function RestaurantDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
 
   // Fetch restaurant details from Google Places
   const { data: place, isLoading: loadingPlace } = useQuery({
@@ -31,7 +35,7 @@ export default function RestaurantDetailScreen() {
   });
 
   // Fetch community reviews (3 most recent) from Supabase
-  const { data: communityData } = useQuery({
+  const { data: communityData, isLoading: loadingReviews } = useQuery({
     queryKey: ['community-reviews-preview', id],
     queryFn: async () => {
       const { data: resto } = await supabase
@@ -46,7 +50,8 @@ export default function RestaurantDetailScreen() {
         .from('visits')
         .select(`
           id, rating, review_text, food_photo_url, created_at, status, visibility, is_anonymous,
-          profile:profiles(id, pseudo, avatar_url)
+          profile:profiles(id, pseudo, avatar_url),
+          likes(user_id)
         `)
         .eq('restaurant_id', resto.id)
         .eq('status', 'valide')
@@ -69,6 +74,38 @@ export default function RestaurantDetailScreen() {
     },
     enabled: !!id,
   });
+
+  const handleLike = async (visitId: string, isCurrentlyLiked: boolean) => {
+    if (!user) return;
+    
+    // Optimistic update
+    queryClient.setQueryData(['community-reviews-preview', id], (oldData: any) => {
+      if (!oldData || !oldData.reviews) return oldData;
+      return {
+        ...oldData,
+        reviews: oldData.reviews.map((visit: any) => {
+          if (visit.id === visitId) {
+            const newLikes = isCurrentlyLiked 
+              ? visit.likes.filter((l: any) => l.user_id !== user.id)
+              : [...(visit.likes || []), { user_id: user.id }];
+            return { ...visit, likes: newLikes };
+          }
+          return visit;
+        })
+      };
+    });
+
+    try {
+      if (isCurrentlyLiked) {
+        await supabase.from('likes').delete().match({ visit_id: visitId, user_id: user.id });
+      } else {
+        await supabase.from('likes').insert({ visit_id: visitId, user_id: user.id });
+      }
+    } catch (error) {
+      console.error('Error toggling like:', error);
+      queryClient.invalidateQueries({ queryKey: ['community-reviews-preview', id] });
+    }
+  };
 
   // Helpers
   const getPhotoUrl = (photoRef: string, maxWidth = 800) =>
@@ -251,27 +288,41 @@ export default function RestaurantDetailScreen() {
           </View>
 
           <View style={styles.reviewsList}>
-            {communityReviews.length > 0 ? (
-              communityReviews.map((item: any) => (
-                <ReviewCard
-                  key={item.id}
-                  userName={(item.visibility === 'anonyme') ? 'Anonyme' : (item.profile as any)?.pseudo || 'Utilisateur'}
-                  userAvatar={(item.visibility === 'anonyme') ? null : (item.profile as any)?.avatar_url || null}
-                  timeAgo={new Date(item.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
-                  status={item.status}
-                  photoUrl={item.food_photo_url || ''}
-                  restaurantName={place.name}
-                  rating={Number(item.rating)}
-                  reviewText={item.review_text}
-                  isAnonymous={item.is_anonymous}
-                  style={styles.reviewCard}
-                  onUserPress={() => {
-                    if (item.visibility !== 'anonyme' && !item.is_anonymous && (item.profile as any)?.id) {
-                      router.push(`/user/${(item.profile as any).id}`);
-                    }
-                  }}
-                />
-              ))
+            {loadingReviews ? (
+              <View>
+                <ReviewSkeleton />
+                <ReviewSkeleton />
+                <ReviewSkeleton />
+              </View>
+            ) : communityReviews.length > 0 ? (
+              communityReviews.map((item: any) => {
+                const likesCount = item.likes?.length || 0;
+                const isLikedByMe = item.likes?.some((l: any) => l.user_id === user?.id);
+
+                return (
+                  <ReviewCard
+                    key={item.id}
+                    userName={(item.visibility === 'anonyme') ? 'Anonyme' : (item.profile as any)?.pseudo || 'Utilisateur'}
+                    userAvatar={(item.visibility === 'anonyme') ? null : (item.profile as any)?.avatar_url || null}
+                    timeAgo={new Date(item.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                    status={item.status}
+                    photoUrl={item.food_photo_url || ''}
+                    restaurantName={place.name}
+                    rating={Number(item.rating)}
+                    reviewText={item.review_text}
+                    isAnonymous={item.is_anonymous}
+                    likesCount={likesCount}
+                    isLikedByMe={isLikedByMe}
+                    style={styles.reviewCard}
+                    onUserPress={() => {
+                      if (item.visibility !== 'anonyme' && !item.is_anonymous && (item.profile as any)?.id) {
+                        router.push(`/user/${(item.profile as any).id}`);
+                      }
+                    }}
+                    onLikePress={() => handleLike(item.id, isLikedByMe)}
+                  />
+                );
+              })
             ) : (
               <View style={styles.emptyState}>
                 <MaterialIcons name="rate-review" size={40} color={Colors.onSurfaceVariant} />

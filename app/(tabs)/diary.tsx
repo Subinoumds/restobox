@@ -9,6 +9,8 @@ import { useAlert } from '../../contexts/AlertContext';
 import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { StarRating } from '../../components/ui/StarRating';
+import { ReviewSkeleton } from '../../components/ReviewSkeleton';
+import { Share as RNShare } from 'react-native';
 
 export default function DiaryScreen() {
   const { user, profile } = useAuth();
@@ -40,7 +42,8 @@ export default function DiaryScreen() {
             name,
             city,
             photo_url
-          )
+          ),
+          likes(user_id)
         `)
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
@@ -122,15 +125,17 @@ export default function DiaryScreen() {
     );
   };
 
-  if (isLoading) {
+  if (isLoading && !visits) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+      <View style={[styles.container, { padding: Spacing.md }]}>
+        <ReviewSkeleton />
+        <ReviewSkeleton />
+        <ReviewSkeleton />
       </View>
     );
   }
 
-  if (!visits || visits.length === 0) {
+  if (visits?.length === 0) {
     return (
       <View style={styles.emptyContainer}>
         <MaterialIcons name="menu-book" size={64} color={Colors.outlineVariant} />
@@ -244,6 +249,26 @@ export default function DiaryScreen() {
                     ))}
                   </ScrollView>
                 )}
+
+                {/* Interaction Bar for Diary */}
+                <View style={styles.interactionBar}>
+                  <View style={styles.likeInfo}>
+                    <MaterialIcons name="favorite" size={20} color={Colors.error} />
+                    <Text style={styles.likeCount}>{item.likes?.length || 0}</Text>
+                  </View>
+                  <TouchableOpacity 
+                    style={styles.shareButton}
+                    onPress={() => {
+                      RNShare.share({
+                        message: `Découvre mon avis sur ${restaurantName} (Note : ${item.rating.toFixed(1)}/5) sur Miamboxd !`,
+                        title: `Avis sur ${restaurantName}`,
+                      });
+                    }}
+                  >
+                    <MaterialIcons name="ios-share" size={20} color={Colors.onSurfaceVariant} />
+                  </TouchableOpacity>
+                </View>
+
               </View>
             </View>
           );
@@ -449,12 +474,35 @@ const styles = StyleSheet.create({
   },
   photosScrollContent: {
     gap: Spacing.sm,
+    paddingRight: Spacing.md,
   },
   thumbnail: {
     width: 80,
     height: 100,
     borderRadius: BorderRadius.md,
     backgroundColor: Colors.surfaceContainer,
+  },
+  interactionBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: Spacing.md,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  likeInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  likeCount: {
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: FontSizes.bodyMd.fontSize,
+    color: Colors.onSurfaceVariant,
+  },
+  shareButton: {
+    padding: Spacing.xs,
   },
   fab: {
     position: 'absolute',

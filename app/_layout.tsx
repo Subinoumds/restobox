@@ -75,6 +75,7 @@ function RootLayoutNav() {
                   fontFamily: 'DMSerifDisplay',
                   fontSize: 24,
                 },
+                headerBackTitle: 'Retour',
               }}
             >
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

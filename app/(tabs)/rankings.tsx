@@ -177,6 +177,11 @@ export default function RankingsScreen() {
               restaurantName={item.name}
               score={Number(item.average_rating).toFixed(1)}
               subtext={`${item.validated_review_count} avis • ${item.city}`}
+              onPress={() => {
+                if (item.google_place_id) {
+                  router.push(`/restaurant/${item.google_place_id}`);
+                }
+              }}
             />
           ))
         ) : (

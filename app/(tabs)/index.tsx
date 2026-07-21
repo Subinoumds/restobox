@@ -81,7 +81,7 @@ export default function FeedScreen() {
         .eq('status', 'valide')
         .eq('visibility', 'public')
         .order('created_at', { ascending: false })
-        .limit(10);
+        .limit(5);
         
       if (error) throw error;
       return data;

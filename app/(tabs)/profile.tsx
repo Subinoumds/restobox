@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl, Modal, TextInput } from 'react-native';
+import React, { useState, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../../constants/Colors';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
-import { MaterialIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { MaterialIcons, Ionicons } from '@expo/vector-icons';
+import { GooglePlacesAutocomplete, GooglePlacesAutocompleteRef } from 'react-native-google-places-autocomplete';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import * as Haptics from 'expo-haptics';
@@ -26,9 +26,12 @@ export default function ProfileScreen() {
   const queryClient = useQueryClient();
   const [showGradesModal, setShowGradesModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  
   const [editPseudo, setEditPseudo] = useState('');
   const [editCity, setEditCity] = useState('');
+  const [isCitySelected, setIsCitySelected] = useState(true);
   const [editIsPublic, setEditIsPublic] = useState(true);
+  const cityAutocompleteRef = useRef<GooglePlacesAutocompleteRef>(null);
   const [avatarError, setAvatarError] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -70,19 +73,28 @@ export default function ProfileScreen() {
     setEditPseudo(profile.pseudo);
     setEditCity(profile.main_city || '');
     setEditIsPublic(profile.is_public ?? true);
+    setIsCitySelected(true);
     setShowEditModal(true);
+    setTimeout(() => {
+      cityAutocompleteRef.current?.setAddressText(profile.main_city || '');
+    }, 100);
   };
 
   const saveProfile = async () => {
     if (!profile) return;
     
+    if (!editCity.trim() || !isCitySelected) {
+      showAlert('Erreur', 'Veuillez sélectionner une ville valide depuis la liste des suggestions.');
+      return;
+    }
+
     try {
       setIsSaving(true);
       const { error } = await supabase
         .from('profiles')
         .update({
           pseudo: editPseudo.trim(),
-          main_city: editCity.trim() || null,
+          main_city: editCity.trim(),
           is_public: editIsPublic,
         })
         .eq('id', profile.id);
@@ -115,7 +127,6 @@ export default function ProfileScreen() {
       const fileExt = asset.uri.split('.').pop() || 'jpg';
       const filePath = `${profile.id}/avatar_${Date.now()}.${fileExt}`;
 
-      // Read image as blob via native fetch
       const response = await fetch(asset.uri);
       const blob = await response.blob();
 
@@ -125,11 +136,9 @@ export default function ProfileScreen() {
 
       if (uploadError) throw uploadError;
 
-      // Get public URL with cache-busting
       const { data: urlData } = supabase.storage.from('avatars').getPublicUrl(filePath);
       const avatarUrl = `${urlData.publicUrl}?t=${Date.now()}`;
 
-      // Update profile
       const { error: updateError } = await supabase
         .from('profiles')
         .update({ avatar_url: avatarUrl })
@@ -190,7 +199,6 @@ export default function ProfileScreen() {
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} />}
       >
-        {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={changeAvatar} style={styles.avatarContainer} disabled={isUploadingAvatar}>
             {profile.avatar_url && !avatarError ? (
@@ -220,7 +228,6 @@ export default function ProfileScreen() {
 
           <Text style={styles.pseudo}>{profile.pseudo}</Text>
           
-          {/* Grade Badge — Tappable */}
           <TouchableOpacity
             style={[styles.gradeBadge, { backgroundColor: currentGrade.color + '18', borderColor: currentGrade.color + '40' }]}
             onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowGradesModal(true); }}
@@ -230,14 +237,13 @@ export default function ProfileScreen() {
             <MaterialIcons name="info-outline" size={14} color={currentGrade.color} />
           </TouchableOpacity>
 
-          {/* Progress to next grade */}
           {nextGrade && (
             <View style={styles.progressSection}>
               <View style={styles.progressBarBg}>
                 <View style={[styles.progressBarFill, { width: `${Math.min(progress * 100, 100)}%`, backgroundColor: currentGrade.color }]} />
               </View>
               <Text style={styles.progressText}>
-                Encore {nextGrade.min - visitCount} restos pour devenir {nextGrade.icon} {nextGrade.title}
+                Encore {nextGrade.min - visitCount} restos pour {nextGrade.title}
               </Text>
             </View>
           )}
@@ -250,7 +256,6 @@ export default function ProfileScreen() {
           )}
         </View>
 
-        {/* Stats Cards */}
         <View style={styles.statsContainer}>
           <View style={styles.statCard}>
             <Text style={styles.statValue}>{stats?.total_distinct_restaurants || 0}</Text>
@@ -266,10 +271,8 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Menu Items */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Mon compte</Text>
-
           <TouchableOpacity style={styles.menuItem} onPress={openEditModal}>
             <View style={styles.menuItemLeft}>
               <View style={[styles.iconContainer, { backgroundColor: Colors.primaryContainer }]}>
@@ -304,7 +307,6 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Admin Section */}
         {profile.is_admin && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Administration</Text>
@@ -338,7 +340,6 @@ export default function ProfileScreen() {
         </View>
       </ScrollView>
 
-      {/* ======= GRADES MODAL ======= */}
       <Modal visible={showGradesModal} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -348,9 +349,6 @@ export default function ProfileScreen() {
                 <MaterialIcons name="close" size={24} color={Colors.onSurface} />
               </TouchableOpacity>
             </View>
-            <Text style={styles.modalSubtitle}>
-              Explorez des restaurants et montez en grade ! Votre titre reflète votre niveau d'expertise culinaire.
-            </Text>
             <ScrollView style={styles.gradesList}>
               {GRADES.map((grade, index) => {
                 const isActive = currentGrade.index >= index;
@@ -377,9 +375,11 @@ export default function ProfileScreen() {
         </View>
       </Modal>
 
-      {/* ======= EDIT PROFILE MODAL ======= */}
       <Modal visible={showEditModal} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Modifier mon profil</Text>
@@ -399,19 +399,40 @@ export default function ProfileScreen() {
               />
             </View>
 
-            <View style={styles.formGroup}>
+            <View style={[styles.formGroup, { zIndex: 1000 }]}>
               <Text style={styles.formLabel}>Ville principale</Text>
-              <TextInput
-                style={styles.formInput}
-                value={editCity}
-                onChangeText={setEditCity}
+              <GooglePlacesAutocomplete
+                ref={cityAutocompleteRef}
                 placeholder="Ex: Angers, Paris..."
-                placeholderTextColor={Colors.onSurfaceVariant}
+                onPress={(data, details = null) => {
+                  setEditCity(data.description);
+                  setIsCitySelected(true);
+                }}
+                textInputProps={{
+                  onChangeText: (text) => {
+                    setEditCity(text);
+                    setIsCitySelected(false);
+                  },
+                  placeholderTextColor: Colors.onSurfaceVariant,
+                }}
+                query={{
+                  key: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
+                  language: 'fr',
+                  types: '(cities)',
+                  components: 'country:fr',
+                }}
+                styles={{
+                  textInput: [styles.formInput, { marginBottom: 0 }],
+                  container: { flex: 0 },
+                  listView: { position: 'absolute', top: 52, zIndex: 1000, width: '100%', backgroundColor: Colors.surfaceContainerLowest, elevation: 5, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border }
+                }}
+                fetchDetails={false}
+                enablePoweredByContainer={false}
               />
             </View>
 
-            <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>Visibilité de mon profil</Text>
+            <View style={[styles.formGroup, { zIndex: 1 }]}>
+              <Text style={styles.formLabel}>Visibilité</Text>
               <View style={styles.visibilityRow}>
                 <TouchableOpacity
                   style={[styles.visibilityOption, editIsPublic && styles.visibilityOptionActive]}
@@ -432,8 +453,9 @@ export default function ProfileScreen() {
 
             <Button title="Enregistrer" onPress={saveProfile} loading={isSaving} fullWidth style={{ marginTop: Spacing.md }} />
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
+
     </>
   );
 }
@@ -444,7 +466,6 @@ const styles = StyleSheet.create({
   centerContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surfaceCream, padding: Spacing.xl },
   message: { fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize, marginBottom: Spacing.lg },
 
-  // Header
   header: { alignItems: 'center', padding: Spacing.xl, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
   avatarContainer: { position: 'relative', marginBottom: Spacing.md },
   avatar: { width: 90, height: 90, borderRadius: 45, backgroundColor: Colors.surfaceContainerHigh },
@@ -458,7 +479,6 @@ const styles = StyleSheet.create({
   },
   pseudo: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.onSurface, marginBottom: Spacing.xs },
 
-  // Grade Badge
   gradeBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: Spacing.md, paddingVertical: 8,
@@ -467,7 +487,6 @@ const styles = StyleSheet.create({
   gradeEmoji: { fontSize: 18 },
   gradeTitle: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelLg.fontSize },
 
-  // Progress
   progressSection: { width: '80%', alignItems: 'center', marginBottom: Spacing.md },
   progressBarBg: { width: '100%', height: 6, backgroundColor: Colors.surfaceContainer, borderRadius: 3, overflow: 'hidden', marginBottom: 6 },
   progressBarFill: { height: '100%', borderRadius: 3 },
@@ -476,13 +495,11 @@ const styles = StyleSheet.create({
   cityBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.surfaceContainer, paddingHorizontal: Spacing.sm, paddingVertical: 4, borderRadius: BorderRadius.full },
   cityText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant, marginLeft: 4 },
 
-  // Stats
   statsContainer: { flexDirection: 'row', justifyContent: 'space-between', padding: Spacing.containerMargin, gap: Spacing.sm },
   statCard: { flex: 1, backgroundColor: Colors.surfaceContainerLowest, padding: Spacing.md, borderRadius: BorderRadius.xl, alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
   statValue: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.primary, marginBottom: 4 },
   statLabel: { fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant, textAlign: 'center' },
 
-  // Sections
   section: { marginTop: Spacing.md, paddingHorizontal: Spacing.containerMargin },
   sectionTitle: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.titleLg.fontSize, color: Colors.onSurface, marginBottom: Spacing.sm },
   menuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.surfaceContainerLowest, padding: Spacing.md, borderRadius: BorderRadius.lg, marginBottom: Spacing.sm, borderWidth: 1, borderColor: Colors.border },
@@ -492,7 +509,6 @@ const styles = StyleSheet.create({
   menuItemSubtext: { fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant },
   footer: { padding: Spacing.containerMargin, marginTop: Spacing.xl, marginBottom: Spacing.xl * 2 },
 
-  // Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalContent: {
     backgroundColor: Colors.surfaceContainerLowest,
@@ -503,9 +519,7 @@ const styles = StyleSheet.create({
   },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.md },
   modalTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.onSurface },
-  modalSubtitle: { fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurfaceVariant, marginBottom: Spacing.lg, lineHeight: 22 },
-
-  // Grades Modal
+  
   gradesList: { flex: 1 },
   gradeRow: {
     flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md,
@@ -522,7 +536,6 @@ const styles = StyleSheet.create({
   currentBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: BorderRadius.full },
   currentBadgeText: { fontFamily: Fonts.bodySemiBold, fontSize: 11, color: '#FFFFFF' },
 
-  // Edit Modal
   formGroup: { marginBottom: Spacing.lg },
   formLabel: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelLg.fontSize, color: Colors.onSurface, marginBottom: Spacing.xs },
   formInput: {

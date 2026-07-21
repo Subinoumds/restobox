@@ -243,10 +243,12 @@ create trigger on_visit_status_change
 -- 6. VIEWS (Classements)
 -- ============================================================
 
--- Restaurant rankings by city (min 3 validated reviews)
+-- Restaurant rankings view (requires at least 3 reviews)
+drop view if exists public.v_restaurant_rankings;
 create or replace view public.v_restaurant_rankings as
 select
   r.id,
+  r.google_place_id,
   r.name,
   r.city,
   r.address,
@@ -259,17 +261,19 @@ from public.restaurants r
 where r.validated_review_count >= 3;
 
 -- Monthly "biggest eaters" rankings
+drop view if exists public.v_monthly_rankings;
 create or replace view public.v_monthly_rankings as
 select
   v.user_id,
   p.pseudo,
   p.avatar_url,
-  r.city,
+  p.main_city as city,
   to_char(v.visited_at, 'YYYY-MM') as month,
-  count(distinct v.restaurant_id) as distinct_restaurants,
+  count(distinct case when r.city = p.main_city then v.restaurant_id else null end) as distinct_restaurants,
+  count(distinct v.restaurant_id) as total_distinct_restaurants,
   rank() over (
-    partition by r.city, to_char(v.visited_at, 'YYYY-MM')
-    order by count(distinct v.restaurant_id) desc
+    partition by p.main_city, to_char(v.visited_at, 'YYYY-MM')
+    order by count(distinct case when r.city = p.main_city then v.restaurant_id else null end) desc
   ) as city_rank,
   rank() over (
     partition by to_char(v.visited_at, 'YYYY-MM')
@@ -279,23 +283,30 @@ from public.visits v
 join public.profiles p on p.id = v.user_id
 join public.restaurants r on r.id = v.restaurant_id
 where v.status = 'valide'
-group by v.user_id, p.pseudo, p.avatar_url, r.city, to_char(v.visited_at, 'YYYY-MM');
+group by v.user_id, p.pseudo, p.avatar_url, p.main_city, to_char(v.visited_at, 'YYYY-MM');
 
 -- Cumulative all-time rankings
+drop view if exists public.v_cumulative_rankings;
 create or replace view public.v_cumulative_rankings as
 select
   v.user_id,
   p.pseudo,
   p.avatar_url,
+  p.main_city as city,
+  count(distinct case when r.city = p.main_city then v.restaurant_id else null end) as distinct_restaurants,
   count(distinct v.restaurant_id) as total_distinct_restaurants,
   count(distinct r.city) as total_cities,
   round(avg(v.rating)::numeric, 1) as avg_rating_given,
+  rank() over (
+    partition by p.main_city
+    order by count(distinct case when r.city = p.main_city then v.restaurant_id else null end) desc
+  ) as city_rank,
   rank() over (order by count(distinct v.restaurant_id) desc) as national_rank
 from public.visits v
 join public.profiles p on p.id = v.user_id
 join public.restaurants r on r.id = v.restaurant_id
 where v.status = 'valide'
-group by v.user_id, p.pseudo, p.avatar_url;
+group by v.user_id, p.pseudo, p.avatar_url, p.main_city;
 
 -- Search function for restaurants (fuzzy matching)
 create or replace function public.search_restaurants(

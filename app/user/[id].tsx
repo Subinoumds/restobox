@@ -12,6 +12,7 @@ import { Button } from '../../components/ui/Button';
 import { FlashList } from '@shopify/flash-list';
 import { useAuth } from '../../contexts/AuthContext';
 import { useReviewAction } from '../../hooks/useReviewAction';
+import { useFollows } from '../../hooks/useFollows';
 
 const GRADES = [
   { title: 'Foodie Novice', icon: '🍽️', color: '#9CA3AF', min: 0, desc: 'Bienvenue ! Vous débutez votre aventure gastronomique.' },
@@ -27,6 +28,7 @@ export default function UserProfileScreen() {
   const { id } = useLocalSearchParams();
   const { user, blockedIds } = useAuth();
   const { showOptions } = useReviewAction();
+  const { isFollowing, stats: followStats, toggleFollow, isLoading: isFollowLoading } = useFollows(id as string);
   const queryClient = useQueryClient();
   const [avatarError, setAvatarError] = useState(false);
   
@@ -186,6 +188,28 @@ export default function UserProfileScreen() {
             <Text style={styles.cityText}>{profile.main_city}</Text>
           </View>
         )}
+        
+        {/* Social Stats */}
+        <View style={styles.followStatsRow}>
+          <Text style={styles.followStatText}>
+            <Text style={styles.followStatNumber}>{followStats.followers}</Text> abonnés
+          </Text>
+          <Text style={styles.followStatDot}>•</Text>
+          <Text style={styles.followStatText}>
+            <Text style={styles.followStatNumber}>{followStats.following}</Text> abonnements
+          </Text>
+        </View>
+
+        {/* Follow Button */}
+        {user && user.id !== profile.id && (
+          <Button 
+            title={isFollowing ? "Abonné" : "S'abonner"} 
+            variant={isFollowing ? "outline" : "primary"}
+            onPress={toggleFollow}
+            loading={isFollowLoading}
+            style={styles.followButton}
+          />
+        )}
       </View>
 
       {/* Stats Cards */}
@@ -313,12 +337,45 @@ const styles = StyleSheet.create({
   gradeTitle: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelLg.fontSize },
   
   // City
-  cityBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: Spacing.xs },
-  cityText: { fontFamily: Fonts.bodyMedium, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurfaceVariant },
+  cityBadge: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.sm,
+    marginTop: Spacing.xs,
+  },
+  cityText: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.sm,
+    color: Colors.onSurfaceVariant,
+    marginLeft: 4,
+  },
+  followStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  followStatText: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.md,
+    color: Colors.onSurfaceVariant,
+  },
+  followStatNumber: {
+    fontFamily: Fonts.bodySemiBold,
+    color: Colors.onSurface,
+  },
+  followStatDot: {
+    marginHorizontal: Spacing.sm,
+    color: Colors.outline,
+  },
+  followButton: {
+    marginTop: Spacing.sm,
+    width: 140,
+  },
 
   // Stats
-  statsContainer: { flexDirection: 'row', justifyContent: 'space-around', padding: Spacing.lg, backgroundColor: Colors.surfaceCream, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  statCard: { alignItems: 'center', width: (SCREEN_WIDTH - Spacing.lg * 2) / 3 },
+  statsContainer: { flexDirection: 'row', paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, backgroundColor: Colors.surfaceCream, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  statCard: { alignItems: 'center', width: (SCREEN_WIDTH - Spacing.lg * 2) / 2 },
   statValue: { fontFamily: Fonts.heading, fontSize: 28, color: Colors.primary, marginBottom: 2 },
   statLabel: { fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant, textAlign: 'center', textTransform: 'uppercase', letterSpacing: 0.5 },
 

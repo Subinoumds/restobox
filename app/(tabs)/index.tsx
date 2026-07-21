@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, RefreshControl, ActivityIndicator } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
-import { Colors, Fonts, FontSizes, Spacing } from '../../constants/Colors';
+import { Colors, Fonts, FontSizes, Spacing, BorderRadius } from '../../constants/Colors';
 import { RestaurantCard } from '../../components/RestaurantCard';
 import { ReviewCard } from '../../components/ReviewCard';
 import { ReviewSkeleton } from '../../components/ReviewSkeleton';
@@ -9,17 +9,21 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
-import { router } from 'expo-router';
+import { router, Tabs } from 'expo-router';
 import * as Location from 'expo-location';
 import { useReviewAction } from '../../hooks/useReviewAction';
+import { useFollows } from '../../hooks/useFollows';
+import { TouchableOpacity } from 'react-native';
 
 const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
 
 export default function FeedScreen() {
   const { profile, session, blockedIds } = useAuth();
   const { showOptions } = useReviewAction();
+  const { myFollowingIds } = useFollows();
   const queryClient = useQueryClient();
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [feedMode, setFeedMode] = useState<'all' | 'following'>('all');
 
   // Get user location
   useEffect(() => {
@@ -74,20 +78,28 @@ export default function FeedScreen() {
 
   // Fetch recent community activity
   const { data: activity, isLoading: loadingActivity, refetch } = useQuery({
-    queryKey: ['recent-activity'],
+    queryKey: ['recent-activity', feedMode],
     queryFn: async () => {
-      const { data, error } = await supabase
+      if (feedMode === 'following' && myFollowingIds.length === 0) return [];
+
+      let query = supabase
         .from('visits')
         .select(`
-          id, rating, review_text, food_photo_url, created_at, status, visibility, is_anonymous,
+          id, rating, review_text, food_photo_url, created_at, status, visibility, is_anonymous, user_id,
           restaurant:restaurants(id, name, google_place_id),
           profile:profiles(id, pseudo, avatar_url),
           likes(user_id)
         `)
         .eq('status', 'valide')
-        .eq('visibility', 'public')
+        .eq('visibility', 'public');
+      
+      if (feedMode === 'following') {
+        query = query.in('user_id', myFollowingIds).eq('is_anonymous', false);
+      }
+
+      const { data, error } = await query
         .order('created_at', { ascending: false })
-        .limit(5);
+        .limit(20);
         
       if (error) throw error;
       return data || [];
@@ -118,7 +130,7 @@ export default function FeedScreen() {
     if (!profile) return;
     
     // Optimistic update
-    queryClient.setQueryData(['recent-activity'], (oldData: any[]) => {
+    queryClient.setQueryData(['recent-activity', feedMode], (oldData: any[]) => {
       if (!oldData) return oldData;
       return oldData.map(visit => {
         if (visit.id === visitId) {
@@ -180,7 +192,23 @@ export default function FeedScreen() {
         )}
       </View>
 
-      <Text style={[styles.sectionTitle, { marginTop: Spacing.xl }]}>Activité récente</Text>
+      {/* Feed Toggle */}
+      <View style={styles.feedToggleContainer}>
+        <TouchableOpacity 
+          style={[styles.toggleButton, feedMode === 'all' && styles.toggleButtonActive]}
+          onPress={() => setFeedMode('all')}
+        >
+          <Text style={[styles.toggleText, feedMode === 'all' && styles.toggleTextActive]}>Pour Vous</Text>
+        </TouchableOpacity>
+        <TouchableOpacity 
+          style={[styles.toggleButton, feedMode === 'following' && styles.toggleButtonActive]}
+          onPress={() => setFeedMode('following')}
+        >
+          <Text style={[styles.toggleText, feedMode === 'following' && styles.toggleTextActive]}>Abonnements</Text>
+        </TouchableOpacity>
+      </View>
+
+      <Text style={[styles.sectionTitle, { marginTop: Spacing.sm }]}>Activité récente</Text>
     </View>
   );
 
@@ -195,6 +223,15 @@ export default function FeedScreen() {
 
   return (
     <View style={styles.container}>
+      <Tabs.Screen 
+        options={{
+          headerRight: () => (
+            <TouchableOpacity onPress={() => router.push('/search')} style={{ marginRight: Spacing.lg }}>
+              <MaterialIcons name="search" size={28} color={Colors.primary} />
+            </TouchableOpacity>
+          )
+        }} 
+      />
       {loadingActivity ? (
         <View style={{ flex: 1 }}>
           {renderHeader()}
@@ -248,14 +285,39 @@ export default function FeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  container: { flex: 1, backgroundColor: Colors.surfaceCream },
+  feedToggleContainer: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceContainerHigh,
+    borderRadius: BorderRadius.full,
+    padding: 4,
+    marginHorizontal: Spacing.containerMargin,
+    marginTop: Spacing.lg,
+    marginBottom: Spacing.sm,
+  },
+  toggleButton: {
     flex: 1,
-    backgroundColor: Colors.surfaceCream,
+    paddingVertical: 8,
+    borderRadius: BorderRadius.full,
+    alignItems: 'center',
   },
-
-  section: {
-    marginTop: Spacing.xl,
+  toggleButtonActive: {
+    backgroundColor: Colors.surface,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
   },
+  toggleText: {
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: FontSizes.bodyMd.fontSize,
+    color: Colors.onSurfaceVariant,
+  },
+  toggleTextActive: {
+    color: Colors.primary,
+  },
+  section: { paddingHorizontal: Spacing.containerMargin },
   lastSection: {
     marginBottom: Spacing.xl,
   },

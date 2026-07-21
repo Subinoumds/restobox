@@ -134,10 +134,10 @@ export function ReviewCard({
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
             {status === 'valide' && (
-              <Badge variant="verified" label="Ticket validé" />
+              <Badge variant="verified" label="Validé" />
             )}
             {status === 'en_attente' && (
-              <Badge variant="pending" label="En attente" />
+              <Badge variant="pending" label="Attente" />
             )}
             {onOptionsPress && (
               <TouchableOpacity 
@@ -145,20 +145,40 @@ export function ReviewCard({
                 style={{ padding: 4 }}
                 hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
               >
-                <MaterialIcons name="more-horiz" size={20} color={Colors.onSurfaceVariant} />
+                <MaterialIcons name="more-horiz" size={24} color={Colors.onSurfaceVariant} />
               </TouchableOpacity>
             )}
           </View>
         </View>
 
+        {/* Main Photo Edge-to-Edge */}
+        {photoUrl && (
+          <View style={styles.imageContainer}>
+            <TouchableOpacity onPress={handlePhotoPress} activeOpacity={0.9}>
+              <Image 
+                source={{ uri: photoUrl }} 
+                style={styles.fullWidthImage} 
+                transition={300}
+                contentFit="cover"
+              />
+              <View style={styles.glassRatingContainer}>
+                <StarRating rating={rating} size={16} />
+                <Text style={styles.glassRatingText}>{rating.toFixed(1)}</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Content */}
         <View style={styles.content}>
           <Text style={styles.restaurantName} numberOfLines={1}>{restaurantName}</Text>
           
-          <View style={styles.ratingContainer}>
-            <StarRating rating={rating} size={20} />
-            <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
-          </View>
+          {!photoUrl && (
+            <View style={styles.ratingContainer}>
+              <StarRating rating={rating} size={20} />
+              <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
+            </View>
+          )}
 
           {reviewText && (
             <Text style={styles.reviewText} numberOfLines={3}>
@@ -166,20 +186,6 @@ export function ReviewCard({
             </Text>
           )}
         </View>
-
-        {/* Photo Small below review text */}
-        {photoUrl && (
-          <View style={styles.imageContainer}>
-            <TouchableOpacity onPress={handlePhotoPress} activeOpacity={0.8}>
-              <Image 
-                source={{ uri: photoUrl }} 
-                style={styles.smallImage} 
-                transition={300}
-                contentFit="cover"
-              />
-            </TouchableOpacity>
-          </View>
-        )}
 
         {/* Interaction Bar */}
         {(likesCount !== undefined || onLikePress) && (
@@ -192,8 +198,8 @@ export function ReviewCard({
               <Animated.View style={heartStyle}>
                 <MaterialIcons 
                   name={isLikedByMe ? "favorite" : "favorite-border"} 
-                  size={24} 
-                  color={isLikedByMe ? Colors.error : Colors.onSurfaceVariant} 
+                  size={26} 
+                  color={isLikedByMe ? Colors.error : Colors.onSurface} 
                 />
               </Animated.View>
               <Text style={[styles.likeCount, isLikedByMe && styles.likeCountActive]}>
@@ -206,7 +212,7 @@ export function ReviewCard({
               onPress={handleShare}
               activeOpacity={0.7}
             >
-              <MaterialIcons name="ios-share" size={22} color={Colors.onSurfaceVariant} />
+              <MaterialIcons name="ios-share" size={24} color={Colors.onSurface} />
             </TouchableOpacity>
           </View>
         )}
@@ -245,19 +251,16 @@ export function ReviewCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderRadius: BorderRadius.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    ...Shadows.card,
-    overflow: 'hidden',
+    backgroundColor: Colors.surface,
+    marginBottom: Spacing.sm,
+    // Removed shadows and borders for the modern clean layout
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: Spacing.md,
-    paddingBottom: Spacing.xs,
+    paddingHorizontal: Spacing.containerMargin,
+    paddingVertical: Spacing.sm,
   },
   userInfo: {
     flexDirection: 'row',
@@ -265,14 +268,14 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   avatar: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     borderRadius: BorderRadius.full,
     backgroundColor: Colors.surfaceContainerHigh,
   },
   avatarPlaceholder: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     borderRadius: BorderRadius.full,
     backgroundColor: Colors.surfaceContainerHigh,
     alignItems: 'center',
@@ -281,11 +284,11 @@ const styles = StyleSheet.create({
   avatarInitial: {
     color: Colors.primary,
     fontFamily: Fonts.bodyBold,
-    fontSize: 18,
+    fontSize: 16,
   },
   userName: {
     fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelLg.fontSize,
+    fontSize: FontSizes.bodyLg.fontSize,
     color: Colors.onSurface,
   },
   timeAgo: {
@@ -293,15 +296,42 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.labelMd.fontSize,
     color: Colors.onSurfaceVariant,
   },
+  imageContainer: {
+    width: '100%',
+    aspectRatio: 4 / 5, // Modern vertical orientation
+    backgroundColor: Colors.surfaceContainerHigh,
+  },
+  fullWidthImage: {
+    width: '100%',
+    height: '100%',
+  },
+  glassRatingContainer: {
+    position: 'absolute',
+    bottom: Spacing.md,
+    left: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    borderRadius: BorderRadius.full,
+    gap: 4,
+  },
+  glassRatingText: {
+    color: '#FFFFFF',
+    fontFamily: Fonts.bodyBold,
+    fontSize: FontSizes.labelLg.fontSize,
+  },
   content: {
-    padding: Spacing.md,
-    paddingTop: Spacing.xs,
+    paddingHorizontal: Spacing.containerMargin,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xs,
   },
   restaurantName: {
     fontFamily: Fonts.heading,
-    fontSize: FontSizes.headlineMd.fontSize,
+    fontSize: FontSizes.titleLg.fontSize,
     color: Colors.onSurface,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   ratingContainer: {
     flexDirection: 'row',
@@ -318,21 +348,35 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.body,
     fontSize: FontSizes.bodyMd.fontSize,
     lineHeight: FontSizes.bodyMd.lineHeight,
-    color: Colors.onSurfaceVariant,
+    color: Colors.onSurface,
   },
-  imageContainer: {
-    paddingHorizontal: Spacing.md,
+  interactionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start', // Instagram style
+    paddingHorizontal: Spacing.containerMargin,
     paddingBottom: Spacing.md,
+    gap: Spacing.lg,
   },
-  smallImage: {
-    width: 100,
-    height: 100,
-    borderRadius: BorderRadius.md,
-    backgroundColor: Colors.surfaceContainer,
+  likeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  likeCount: {
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: FontSizes.bodyLg.fontSize,
+    color: Colors.onSurface,
+  },
+  likeCountActive: {
+    color: Colors.error,
+  },
+  shareButton: {
+    padding: Spacing.xs,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    backgroundColor: 'rgba(0, 0, 0, 0.95)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -350,30 +394,5 @@ const styles = StyleSheet.create({
   fullScreenImage: {
     width: '100%',
     height: '100%',
-  },
-  interactionBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: Spacing.md,
-    paddingTop: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  likeButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  likeCount: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
-  },
-  likeCountActive: {
-    color: Colors.error,
-  },
-  shareButton: {
-    padding: Spacing.xs,
   },
 });

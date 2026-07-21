@@ -292,7 +292,7 @@ export default function FeedScreen() {
           ListEmptyComponent={renderEmpty}
           contentContainerStyle={{ paddingBottom: 100 }}
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refetch} colors={[Colors.primary]} />}
-          ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
+          ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: Colors.border, marginVertical: Spacing.md }} />}
         />
       )}
     </View>
@@ -300,7 +300,7 @@ export default function FeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.surfaceCream },
+  container: { flex: 1, backgroundColor: Colors.surface },
   feedToggleContainer: {
     flexDirection: 'row',
     backgroundColor: Colors.surfaceContainerHigh,
@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
     padding: 4,
     marginHorizontal: Spacing.containerMargin,
     marginTop: Spacing.lg,
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.lg,
   },
   toggleButton: {
     flex: 1,
@@ -351,10 +351,10 @@ const styles = StyleSheet.create({
     marginRight: Spacing.md,
   },
   activityFeed: {
-    paddingHorizontal: Spacing.containerMargin,
+    paddingHorizontal: 0,
   },
   reviewCard: {
-    marginHorizontal: Spacing.containerMargin,
+    marginHorizontal: 0,
   },
   emptySection: {
     alignItems: 'center',

@@ -144,6 +144,16 @@ create policy "Admins can update visit status"
     )
   );
 
+create policy "Users can update their own visits"
+  on public.visits for update using (
+    auth.uid() = user_id
+  );
+
+create policy "Users can delete their own visits"
+  on public.visits for delete using (
+    auth.uid() = user_id
+  );
+
 
 -- ============================================================
 -- 4. REWARDS (récompenses mensuelles)

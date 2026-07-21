@@ -10,6 +10,7 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
+import { useAlert } from '../contexts/AlertContext';
 
 export default function LogVisitScreen() {
   const params = useLocalSearchParams();
@@ -22,6 +23,7 @@ export default function LogVisitScreen() {
   const paramPriceLevel = params.priceLevel ? parseInt(params.priceLevel as string, 10) : 2;
 
   const { profile, user } = useAuth();
+  const { showAlert } = useAlert();
   
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
@@ -44,7 +46,7 @@ export default function LogVisitScreen() {
     if (Platform.OS !== 'web') {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission requise', 'Nous avons besoin d\'accéder à vos photos pour uploader le ticket.');
+        showAlert('Permission requise', 'Nous avons besoin d\'accéder à vos photos pour uploader le ticket.');
         return;
       }
     }
@@ -63,14 +65,14 @@ export default function LogVisitScreen() {
     if (Platform.OS !== 'web') {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission requise', 'Nous avons besoin d\'accéder à vos photos.');
+        showAlert('Permission requise', 'Nous avons besoin d\'accéder à vos photos.');
         return;
       }
     }
 
     const remainingSlots = 5 - foodPhotos.length;
     if (remainingSlots <= 0) {
-      Alert.alert('Limite atteinte', 'Vous pouvez ajouter maximum 5 photos.');
+      showAlert('Limite atteinte', 'Vous pouvez ajouter maximum 5 photos.');
       return;
     }
 
@@ -174,25 +176,25 @@ export default function LogVisitScreen() {
       }
     } catch (error) {
       console.error('Error saving restaurant:', error);
-      Alert.alert('Erreur', 'Impossible de sélectionner ce restaurant.');
+      showAlert('Erreur', 'Impossible de sélectionner ce restaurant.');
     }
   };
 
   const handleSubmit = async () => {
     if (!selectedRestaurant) {
-      Alert.alert('Erreur', 'Veuillez sélectionner un restaurant.');
+      showAlert('Erreur', 'Veuillez sélectionner un restaurant.');
       return;
     }
     if (rating === 0) {
-      Alert.alert('Erreur', 'Veuillez donner une note au restaurant.');
+      showAlert('Erreur', 'Veuillez donner une note au restaurant.');
       return;
     }
     if (!receiptPhoto) {
-      Alert.alert('Erreur', 'La photo du ticket de caisse est obligatoire pour valider la visite.');
+      showAlert('Erreur', 'La photo du ticket de caisse est obligatoire pour valider la visite.');
       return;
     }
     if (!user || !profile) {
-      Alert.alert('Erreur', 'Vous devez être connecté.');
+      showAlert('Erreur', 'Vous devez être connecté.');
       return;
     }
 
@@ -250,13 +252,13 @@ export default function LogVisitScreen() {
       
       if (error) throw error;
       
-      Alert.alert(
+      showAlert(
         'Visite enregistrée !', 
         'Votre visite a été soumise avec succès. Elle apparaîtra dans les classements dès sa validation par un modérateur.',
         [{ text: 'OK', onPress: () => router.replace('/(tabs)') }]
       );
     } catch (error: any) {
-      Alert.alert('Erreur', error.message || 'Impossible d\'enregistrer la visite');
+      showAlert('Erreur', error.message || 'Impossible d\'enregistrer la visite');
     } finally {
       setIsSubmitting(false);
     }

@@ -11,6 +11,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { AuthProvider } from '../contexts/AuthContext';
+import { AlertProvider } from '../contexts/AlertContext';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Colors } from '../constants/Colors';
@@ -64,41 +65,43 @@ function RootLayoutNav() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <Stack
-            screenOptions={{
-              headerStyle: { backgroundColor: Colors.surfaceCream },
-              headerTintColor: Colors.primary,
-              headerTitleAlign: 'center',
-              headerTitleStyle: {
-                fontFamily: 'DMSerifDisplay',
-                fontSize: 24,
-              },
-            }}
-          >
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-            <Stack.Screen name="restaurant/[id]" options={{ headerShown: false }} />
-            <Stack.Screen 
-              name="log-visit" 
-              options={{ 
-                presentation: 'modal',
-                title: 'Nouvelle Visite',
-                headerShown: true,
-              }} 
-            />
-            <Stack.Screen 
-              name="hall-of-fame" 
-              options={{ 
-                title: 'Hall of Fame',
-              }} 
-            />
-            <Stack.Screen 
-              name="admin/moderation" 
-              options={{ 
-                title: 'Modération',
-              }} 
-            />
-          </Stack>
+          <AlertProvider>
+            <Stack
+              screenOptions={{
+                headerStyle: { backgroundColor: Colors.surfaceCream },
+                headerTintColor: Colors.primary,
+                headerTitleAlign: 'center',
+                headerTitleStyle: {
+                  fontFamily: 'DMSerifDisplay',
+                  fontSize: 24,
+                },
+              }}
+            >
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+              <Stack.Screen name="restaurant/[id]" options={{ headerShown: false }} />
+              <Stack.Screen 
+                name="log-visit" 
+                options={{ 
+                  presentation: 'modal',
+                  title: 'Nouvelle Visite',
+                  headerShown: true,
+                }} 
+              />
+              <Stack.Screen 
+                name="hall-of-fame" 
+                options={{ 
+                  title: 'Hall of Fame',
+                }} 
+              />
+              <Stack.Screen 
+                name="admin/moderation" 
+                options={{ 
+                  title: 'Modération',
+                }} 
+              />
+            </Stack>
+          </AlertProvider>
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

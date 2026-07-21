@@ -10,6 +10,8 @@ import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import * as Haptics from 'expo-haptics';
+import { useAlert } from '../../contexts/AlertContext';
+import { ActivityIndicator } from 'react-native';
 
 const GRADES = [
   { title: 'Foodie Novice', icon: '🍽️', color: '#9CA3AF', min: 0, desc: 'Bienvenue ! Vous débutez votre aventure gastronomique.' },
@@ -27,6 +29,8 @@ export default function ProfileScreen() {
   const [editCity, setEditCity] = useState('');
   const [editVisibility, setEditVisibility] = useState<'public' | 'anonyme'>('public');
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const { showAlert } = useAlert();
 
   const { data: stats, isLoading, refetch } = useQuery({
     queryKey: ['user-stats', profile?.id],
@@ -85,7 +89,7 @@ export default function ProfileScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setShowEditModal(false);
     } catch (e: any) {
-      Alert.alert('Erreur', e.message || 'Impossible de sauvegarder.');
+      showAlert('Erreur', e.message || 'Impossible de sauvegarder.');
     } finally {
       setIsSaving(false);
     }
@@ -94,6 +98,7 @@ export default function ProfileScreen() {
   const changeAvatar = async () => {
     if (!profile) return;
     try {
+      setIsUploadingAvatar(true);
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
@@ -132,7 +137,9 @@ export default function ProfileScreen() {
       await refreshProfile();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e: any) {
-      Alert.alert('Erreur', e.message || 'Impossible de changer la photo.');
+      showAlert('Erreur', e.message || 'Impossible de changer la photo.');
+    } finally {
+      setIsUploadingAvatar(false);
     }
   };
 
@@ -142,15 +149,15 @@ export default function ProfileScreen() {
       'Entrez votre nouveau mot de passe (min. 6 caractères)',
       async (newPassword) => {
         if (!newPassword || newPassword.length < 6) {
-          Alert.alert('Erreur', 'Le mot de passe doit faire au moins 6 caractères.');
+          showAlert('Erreur', 'Le mot de passe doit faire au moins 6 caractères.');
           return;
         }
         const { error } = await supabase.auth.updateUser({ password: newPassword });
         if (error) {
-          Alert.alert('Erreur', error.message);
+          showAlert('Erreur', error.message);
         } else {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          Alert.alert('Succès', 'Mot de passe modifié !');
+          showAlert('Succès', 'Mot de passe modifié !');
         }
       },
       'secure-text'
@@ -158,7 +165,7 @@ export default function ProfileScreen() {
   };
 
   const handleSignOut = () => {
-    Alert.alert('Déconnexion', 'Voulez-vous vraiment vous déconnecter ?', [
+    showAlert('Déconnexion', 'Voulez-vous vraiment vous déconnecter ?', [
       { text: 'Annuler', style: 'cancel' },
       { text: 'Se déconnecter', style: 'destructive', onPress: async () => { await signOut(); router.replace('/(auth)/login'); } },
     ]);
@@ -182,7 +189,7 @@ export default function ProfileScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={changeAvatar} style={styles.avatarContainer}>
+          <TouchableOpacity onPress={changeAvatar} style={styles.avatarContainer} disabled={isUploadingAvatar}>
             {profile.avatar_url ? (
               <Image source={{ uri: profile.avatar_url }} style={styles.avatar} contentFit="cover" transition={200} />
             ) : (
@@ -190,9 +197,16 @@ export default function ProfileScreen() {
                 <Text style={styles.avatarInitial}>{profile.pseudo.charAt(0).toUpperCase()}</Text>
               </View>
             )}
-            <View style={styles.avatarEditBadge}>
-              <MaterialIcons name="camera-alt" size={14} color={Colors.onPrimary} />
-            </View>
+            
+            {isUploadingAvatar ? (
+              <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.6)', borderRadius: 45, justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+              </View>
+            ) : (
+              <View style={styles.avatarEditBadge}>
+                <MaterialIcons name="camera-alt" size={14} color={Colors.onPrimary} />
+              </View>
+            )}
           </TouchableOpacity>
 
           <Text style={styles.pseudo}>{profile.pseudo}</Text>
@@ -407,7 +421,7 @@ export default function ProfileScreen() {
               </View>
             </View>
 
-            <Button title={isSaving ? 'Enregistrement...' : 'Enregistrer'} onPress={saveProfile} fullWidth style={{ marginTop: Spacing.md }} />
+            <Button title="Enregistrer" onPress={saveProfile} loading={isSaving} fullWidth style={{ marginTop: Spacing.md }} />
           </View>
         </View>
       </Modal>

@@ -1,18 +1,21 @@
 import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, SectionList, ActivityIndicator, Text, TouchableOpacity, ScrollView, Modal, SafeAreaView, Dimensions } from 'react-native';
+import { View, StyleSheet, SectionList, ActivityIndicator, Text, TouchableOpacity, ScrollView, Modal, SafeAreaView, Dimensions, Alert } from 'react-native';
 import { router } from 'expo-router';
 import { Colors, Spacing, Fonts, FontSizes, BorderRadius, Shadows } from '../../constants/Colors';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAlert } from '../../contexts/AlertContext';
 import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { StarRating } from '../../components/ui/StarRating';
 
 export default function DiaryScreen() {
   const { user, profile } = useAuth();
+  const { showAlert } = useAlert();
   const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);
   const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const screenWidth = Dimensions.get('window').width;
 
   const { data: visits, isLoading, refetch, isRefetching } = useQuery({
@@ -67,6 +70,55 @@ export default function DiaryScreen() {
   const openPhotos = (photos: string[]) => {
     setSelectedPhotos(photos);
     setIsPhotoModalVisible(true);
+  };
+
+  const toggleVisibility = async (visitId: string, currentVisibility: string) => {
+    try {
+      setActionLoadingId(visitId);
+      const newVisibility = currentVisibility === 'public' ? 'anonyme' : 'public';
+      
+      const { error } = await supabase
+        .from('visits')
+        .update({ visibility: newVisibility })
+        .eq('id', visitId);
+
+      if (error) throw error;
+      await refetch();
+    } catch (e: any) {
+      showAlert('Erreur', 'Impossible de modifier la visibilité.');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const deleteVisit = (visitId: string) => {
+    showAlert(
+      'Supprimer',
+      'Voulez-vous vraiment supprimer cet avis ? Cette action est irréversible.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { 
+          text: 'Supprimer', 
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setActionLoadingId(visitId);
+              const { error } = await supabase
+                .from('visits')
+                .delete()
+                .eq('id', visitId);
+
+              if (error) throw error;
+              await refetch();
+            } catch (e: any) {
+              showAlert('Erreur', 'Impossible de supprimer cet avis.');
+            } finally {
+              setActionLoadingId(null);
+            }
+          }
+        }
+      ]
+    );
   };
 
   if (isLoading) {
@@ -136,8 +188,21 @@ export default function DiaryScreen() {
               <View style={styles.cardContent}>
                 <View style={styles.cardHeader}>
                   <Text style={styles.restaurantName} numberOfLines={1}>{restaurantName}</Text>
-                  {item.visibility === 'anonyme' && (
-                    <MaterialIcons name="visibility-off" size={16} color={Colors.onSurfaceVariant} style={{marginLeft: 4}} />
+                  {actionLoadingId === item.id ? (
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <TouchableOpacity onPress={() => toggleVisibility(item.id, item.visibility)}>
+                        <MaterialIcons 
+                          name={item.visibility === 'anonyme' ? 'visibility-off' : 'visibility'} 
+                          size={20} 
+                          color={Colors.onSurfaceVariant} 
+                        />
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => deleteVisit(item.id)}>
+                        <MaterialIcons name="delete-outline" size={20} color={Colors.error} />
+                      </TouchableOpacity>
+                    </View>
                   )}
                 </View>
                 

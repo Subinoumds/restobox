@@ -10,6 +10,8 @@ import { router } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import * as Haptics from 'expo-haptics';
+import { useAlert } from '../../contexts/AlertContext';
+import { ActivityIndicator } from 'react-native';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -19,6 +21,8 @@ export default function ModerationScreen() {
   const [rejectReason, setRejectReason] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoomedImage, setZoomedImage] = useState<string | null>(null);
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const { showAlert } = useAlert();
 
   // Fetch pending visits
   const { data: queue, isLoading, refetch } = useQuery({
@@ -48,10 +52,12 @@ export default function ModerationScreen() {
         .eq('id', visitId);
       if (error) throw error;
     },
+    onMutate: (id) => setActionLoadingId(id),
     onSuccess: () => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       queryClient.invalidateQueries({ queryKey: ['moderation-queue'] });
     },
+    onSettled: () => setActionLoadingId(null),
   });
 
   // Reject mutation
@@ -63,12 +69,14 @@ export default function ModerationScreen() {
         .eq('id', visitId);
       if (error) throw error;
     },
+    onMutate: (vars) => setActionLoadingId(vars.visitId),
     onSuccess: () => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       setSelectedId(null);
       setRejectReason('');
       queryClient.invalidateQueries({ queryKey: ['moderation-queue'] });
     },
+    onSettled: () => setActionLoadingId(null),
   });
 
   // Security check
@@ -84,7 +92,7 @@ export default function ModerationScreen() {
   }
 
   const handleValidate = (id: string) => {
-    Alert.alert('Valider cet avis ?', 'L\'avis sera publié et comptera dans les classements.', [
+    showAlert('Valider cet avis ?', 'L\'avis sera publié et comptera dans les classements.', [
       { text: 'Annuler', style: 'cancel' },
       { text: 'Valider', style: 'default', onPress: () => validateMutation.mutate(id) },
     ]);
@@ -92,7 +100,7 @@ export default function ModerationScreen() {
 
   const handleReject = (id: string) => {
     if (!rejectReason.trim()) {
-      Alert.alert('Erreur', 'Veuillez préciser un motif de rejet.');
+      showAlert('Erreur', 'Veuillez préciser un motif de rejet.');
       return;
     }
     rejectMutation.mutate({ visitId: id, reason: rejectReason.trim() });
@@ -235,10 +243,14 @@ export default function ModerationScreen() {
                       title="Confirmer le rejet"
                       variant="danger"
                       onPress={() => handleReject(item.id)}
-                      loading={rejectMutation.isPending}
+                      loading={rejectMutation.isPending || actionLoadingId === item.id}
                       style={{ flex: 1 }}
                     />
                   </>
+                ) : actionLoadingId === item.id ? (
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.sm }}>
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                  </View>
                 ) : (
                   <>
                     <TouchableOpacity

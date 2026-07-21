@@ -7,12 +7,6 @@ import {
   HankenGrotesk_600SemiBold, 
   HankenGrotesk_700Bold 
 } from '@expo-google-fonts/hanken-grotesk';
-import {
-  Outfit_400Regular,
-  Outfit_500Medium,
-  Outfit_600SemiBold,
-  Outfit_700Bold
-} from '@expo-google-fonts/outfit';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
@@ -47,10 +41,6 @@ export default function RootLayout() {
     'HankenGrotesk-Medium': HankenGrotesk_500Medium,
     'HankenGrotesk-SemiBold': HankenGrotesk_600SemiBold,
     'HankenGrotesk-Bold': HankenGrotesk_700Bold,
-    Outfit: Outfit_400Regular,
-    'Outfit-Medium': Outfit_500Medium,
-    'Outfit-SemiBold': Outfit_600SemiBold,
-    'Outfit-Bold': Outfit_700Bold,
     ...FontAwesome.font,
   });
 

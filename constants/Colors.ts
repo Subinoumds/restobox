@@ -2,74 +2,74 @@
 // Material Design 3 inspired color palette
 
 export const Colors = {
-  // Primary (Modern Coral/Sunset)
-  primary: '#FF5A5F',
-  primaryContainer: '#FFE5E5',
+  // Primary
+  primary: '#b7102a',
+  primaryContainer: '#db313f',
   onPrimary: '#ffffff',
-  onPrimaryContainer: '#FF5A5F',
+  onPrimaryContainer: '#fffbff',
 
-  // Secondary (Slate/Teal modern)
-  secondary: '#0F766E',
-  secondaryContainer: '#CCFBF1',
+  // Secondary (teal)
+  secondary: '#006a60',
+  secondaryContainer: '#8cf5e4',
   onSecondary: '#ffffff',
-  onSecondaryContainer: '#115E59',
+  onSecondaryContainer: '#007166',
 
-  // Tertiary (Warm amber)
-  tertiary: '#F59E0B',
-  tertiaryContainer: '#FEF3C7',
+  // Tertiary (amber/orange)
+  tertiary: '#8b4c11',
+  tertiaryContainer: '#a96428',
   onTertiary: '#ffffff',
 
   // Surface
-  surface: '#FFFFFF',
-  surfaceCream: '#F9FAFB', // Light cool gray for main background
-  surfaceContainer: '#F3F4F6',
-  surfaceContainerLow: '#F9FAFB',
-  surfaceContainerHigh: '#E5E7EB',
-  surfaceContainerHighest: '#D1D5DB',
-  surfaceContainerLowest: '#FFFFFF',
-  surfaceVariant: '#F3F4F6',
+  surface: '#f3faff',
+  surfaceCream: '#FDFCF0',
+  surfaceContainer: '#d8f2ff',
+  surfaceContainerLow: '#e6f6ff',
+  surfaceContainerHigh: '#ccedfe',
+  surfaceContainerHighest: '#c6e8f8',
+  surfaceContainerLowest: '#ffffff',
+  surfaceVariant: '#c6e8f8',
 
   // On Surface
-  onSurface: '#111827', // Almost black
-  onSurfaceVariant: '#6B7280', // Subtext gray
-  onBackground: '#111827',
+  onSurface: '#001f29',
+  onSurfaceVariant: '#5b403f',
+  onBackground: '#001f29',
 
   // Outline
-  outline: '#9CA3AF',
-  outlineVariant: '#E5E7EB',
-  border: '#E5E7EB', // Soft borders
+  outline: '#8f6f6e',
+  outlineVariant: '#e4bebc',
+  border: '#E5E2C9',
 
   // Error
-  error: '#EF4444',
-  errorContainer: '#FEE2E2',
+  error: '#ba1a1a',
+  errorContainer: '#ffdad6',
   onError: '#ffffff',
-  onErrorContainer: '#B91C1C',
+  onErrorContainer: '#93000a',
 
   // Inverse
-  inverseSurface: '#1F2937',
-  inverseOnSurface: '#F9FAFB',
-  inversePrimary: '#FFB3B3',
+  inverseSurface: '#123441',
+  inverseOnSurface: '#dff4ff',
+  inversePrimary: '#ffb3b1',
 
   // Special
-  star: '#F59E0B',
-  verified: '#10B981',
-  shadow: 'rgba(0, 0, 0, 0.04)',
-  shadowDark: 'rgba(0, 0, 0, 0.08)',
+  star: '#F4A261',
+  verified: '#006a60',
+  shadow: 'rgba(0, 31, 41, 0.05)',
+  shadowDark: 'rgba(0, 0, 0, 0.05)',
 
   // Status
-  pending: '#F59E0B',
-  validated: '#10B981',
-  rejected: '#EF4444',
+  pending: '#F4A261',
+  validated: '#006a60',
+  rejected: '#ba1a1a',
 };
 
 export const Fonts = {
   // Heading font
-  heading: 'Outfit-Bold',
+  heading: 'DMSerifDisplay',
   // Body font
-  body: 'Outfit',
-  bodyMedium: 'Outfit-Medium',
-  bodySemiBold: 'Outfit-SemiBold',
-  bodyBold: 'Outfit-Bold',
+  body: 'HankenGrotesk',
+  bodyMedium: 'HankenGrotesk-Medium',
+  bodySemiBold: 'HankenGrotesk-SemiBold',
+  bodyBold: 'HankenGrotesk-Bold',
 };
 
 export const FontSizes = {
@@ -96,21 +96,21 @@ export const Spacing = {
 };
 
 export const BorderRadius = {
-  sm: 6,
-  md: 10,
-  lg: 16, // Modern rounded cards
-  xl: 20,
-  xxl: 28,
+  sm: 4,
+  md: 8,
+  lg: 12,
+  xl: 16,
+  xxl: 24,
   full: 9999,
 };
 
 export const Shadows = {
   card: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.04,
-    shadowRadius: 16,
-    elevation: 3, // For Android
+    shadowColor: '#001f29',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 20,
+    elevation: 2,
   },
   elevated: {
     shadowColor: '#000',

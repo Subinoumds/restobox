@@ -338,22 +338,20 @@ const styles = StyleSheet.create({
     backgroundColor: ScrapbookColors.kraft,
   },
   topbar: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 20,
+    paddingBottom: 24,
     zIndex: 2,
   },
   wordmarkContainer: {
     position: 'relative',
-    flexDirection: 'row',
     alignItems: 'center',
   },
   wordmarkText: {
     fontFamily: ScrapbookFonts.bricolageExtraBold,
-    fontSize: 25,
+    fontSize: 28, // enlarged
     color: ScrapbookColors.ink,
     letterSpacing: -0.5,
   },
@@ -402,8 +400,8 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-1.5deg' }],
   },
   toggleText: {
-    fontFamily: ScrapbookFonts.workSansBold,
-    fontSize: 13,
+    fontFamily: ScrapbookFonts.bricolage, // more editorial
+    fontSize: 14,
     color: ScrapbookColors.ink,
     opacity: 0.6,
   },

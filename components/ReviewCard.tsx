@@ -156,21 +156,10 @@ export function ReviewCard({
              </View>
           )}
 
-          {/* Validation Sticker */}
-          {status === 'valide' && (
-            <View style={styles.sticker}>
-              <Text style={styles.stickerText}>TICKET{'\n'}VALIDÉ ✓</Text>
-            </View>
-          )}
-          {status === 'en_attente' && (
-            <View style={[styles.sticker, { backgroundColor: ScrapbookColors.sunflower }]}>
-              <Text style={[styles.stickerText, { color: ScrapbookColors.ink }]}>EN{'\n'}ATTENTE</Text>
-            </View>
-          )}
         </View>
 
-        <Text style={styles.caption} numberOfLines={1}>
-          {reviewText ? (reviewText.length > 25 ? reviewText.substring(0, 25) + '...' : reviewText) : "Miam !"}
+        <Text style={styles.caption} numberOfLines={2}>
+          {reviewText ? reviewText : "Miam !"}
         </Text>
       </TouchableOpacity>
 
@@ -181,10 +170,6 @@ export function ReviewCard({
           <Text style={styles.scoreText}>{rating.toFixed(1)}/5</Text>
         </View>
       </View>
-
-      {reviewText && (
-        <Text style={styles.review} numberOfLines={3}>{reviewText}</Text>
-      )}
 
       {/* Interaction Bar */}
       <View style={styles.interactionBar}>
@@ -321,6 +306,8 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 1, // Perfectly square photo for true Polaroid vibe
     borderRadius: 1,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.06)', // Subtle inner depth
     overflow: 'hidden',
     backgroundColor: ScrapbookColors.kraftDark, // Placeholder gradient analog
     position: 'relative',

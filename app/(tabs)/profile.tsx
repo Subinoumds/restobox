@@ -13,6 +13,7 @@ import { supabase } from '../../lib/supabase';
 import * as Haptics from 'expo-haptics';
 import { useAlert } from '../../contexts/AlertContext';
 import { ActivityIndicator, LogBox } from 'react-native';
+import { decode } from 'base64-arraybuffer';
 
 LogBox.ignoreLogs(['VirtualizedLists should never be nested']);
 
@@ -122,6 +123,7 @@ export default function ProfileScreen() {
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.7,
+        base64: true,
       });
 
       if (result.canceled || !result.assets?.[0]) return;
@@ -130,12 +132,9 @@ export default function ProfileScreen() {
       const fileExt = asset.uri.split('.').pop() || 'jpg';
       const filePath = `${profile.id}/avatar_${Date.now()}.${fileExt}`;
 
-      const response = await fetch(asset.uri);
-      const blob = await response.blob();
-
       const { error: uploadError } = await supabase.storage
         .from('avatars')
-        .upload(filePath, blob, { upsert: true, contentType: `image/${fileExt}` });
+        .upload(filePath, decode(asset.base64!), { upsert: true, contentType: `image/${fileExt}` });
 
       if (uploadError) throw uploadError;
 

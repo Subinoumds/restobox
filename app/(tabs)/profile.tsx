@@ -405,7 +405,7 @@ export default function ProfileScreen() {
             <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.listrow} onPress={() => Linking.openURL('https://miamboxd.netlify.app/cgu.html')} activeOpacity={0.7}>
+          <TouchableOpacity style={styles.listrow} onPress={() => Linking.openURL('https://miamboxd.fr/cgu.html')} activeOpacity={0.7}>
             <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.card }]}>
               <MaterialIcons name="gavel" size={16} color={ScrapbookColors.ink} />
             </View>
@@ -415,7 +415,7 @@ export default function ProfileScreen() {
             <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.listrow} onPress={() => Linking.openURL('https://miamboxd.netlify.app/privacy.html')} activeOpacity={0.7}>
+          <TouchableOpacity style={styles.listrow} onPress={() => Linking.openURL('https://miamboxd.fr/privacy.html')} activeOpacity={0.7}>
             <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.cobalt }]}>
               <MaterialIcons name="security" size={16} color="#FFF" />
             </View>

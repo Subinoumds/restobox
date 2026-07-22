@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 LogBox.ignoreLogs(['VirtualizedLists should never be nested']);
 import { Link, router } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAlert } from '../../contexts/AlertContext';
 import { supabase } from '../../lib/supabase';
 import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -22,6 +23,7 @@ export default function RegisterScreen() {
   const [emailError, setEmailError] = useState<string | null>(null);
   
   const { signUp } = useAuth();
+  const { showAlert } = useAlert();
 
   const handleRegister = async () => {
     setError(null);
@@ -50,14 +52,27 @@ export default function RegisterScreen() {
     const { error } = await signUp(email, password, pseudo, mainCity || undefined);
     
     if (error) {
-      if (error.message.includes('User already registered') || error.message.includes('already in use')) {
+      const msg = typeof error === 'string' ? error : error.message || 'Erreur inconnue';
+      if (msg.includes('User already registered') || msg.includes('already in use')) {
         setEmailError('Cet email est déjà utilisé par un autre compte.');
+      } else if (msg.includes('unexpected_failure') || msg.includes('500')) {
+        setError("Impossible d'envoyer le mail de confirmation. Le serveur SMTP e-mail (Gmail/Supabase) a rejeté la connexion. Vérifiez vos identifiants SMTP dans Supabase.");
       } else {
-        setError('Erreur lors de l\'inscription : ' + error.message);
+        setError('Erreur lors de l\'inscription : ' + msg);
       }
       setLoading(false);
     } else {
-      router.replace('/(tabs)');
+      setLoading(false);
+      showAlert(
+        'Vérifiez votre boîte mail 📬',
+        `Un e-mail de confirmation vient d'être envoyé à ${email}.\n\nVeuillez cliquer sur le lien reçu pour valider votre compte avant de vous connecter.`,
+        [
+          { 
+            text: 'J\'ai compris', 
+            onPress: () => router.replace('/(auth)/login') 
+          }
+        ]
+      );
     }
   };
 

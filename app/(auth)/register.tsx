@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, LogBox } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, SafeAreaView, ActivityIndicator, LogBox } from 'react-native';
 
 LogBox.ignoreLogs(['VirtualizedLists should never be nested']);
 import { Link, router } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
-import { Button } from '../../components/ui/Button';
+import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
+import { MaterialIcons } from '@expo/vector-icons';
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
 
 export default function RegisterScreen() {
@@ -19,7 +19,6 @@ export default function RegisterScreen() {
   const [error, setError] = useState<string | null>(null);
   const [pseudoError, setPseudoError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [focusedInput, setFocusedInput] = useState<string | null>(null);
   
   const { signUp } = useAuth();
 
@@ -36,7 +35,7 @@ export default function RegisterScreen() {
     setLoading(true);
 
     // Vérification préalable du pseudo pour une erreur précise
-    const { count, error: pseudoCheckError } = await supabase
+    const { count } = await supabase
       .from('profiles')
       .select('*', { count: 'exact', head: true })
       .ilike('pseudo', pseudo);
@@ -62,196 +61,295 @@ export default function RegisterScreen() {
   };
 
   return (
-    <KeyboardAvoidingView 
-      style={styles.container} 
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        <View style={styles.header}>
-          <Text style={styles.title}>Rejoindre Miamboxd</Text>
-          <Text style={styles.subtitle}>Créez votre profil pour commencer à noter vos restaurants.</Text>
-        </View>
-
-        <View style={styles.form}>
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-          
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Pseudo *</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={focusedInput === 'pseudo' ? '' : 'Ex: Sophie M.'}
-              placeholderTextColor={Colors.onSurfaceVariant}
-              value={pseudo}
-              onChangeText={setPseudo}
-              onFocus={() => setFocusedInput('pseudo')}
-              onBlur={() => setFocusedInput(null)}
-              autoCapitalize="words"
-            />
-            {pseudoError ? <Text style={styles.fieldErrorText}>{pseudoError}</Text> : null}
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView 
+        style={{ flex: 1 }} 
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {/* Logo & Header */}
+          <View style={styles.header}>
+            <View style={styles.logoBadge}>
+              <Text style={{ fontSize: 32 }}>✍️</Text>
+            </View>
+            <Text style={styles.title}>Rejoindre GastroLog</Text>
+            <Text style={styles.subtitle}>Créez votre profil pour commencer à noter vos restaurants.</Text>
           </View>
 
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email *</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={focusedInput === 'email' ? '' : 'votre@email.com'}
-              placeholderTextColor={Colors.onSurfaceVariant}
-              value={email}
-              onChangeText={setEmail}
-              onFocus={() => setFocusedInput('email')}
-              onBlur={() => setFocusedInput(null)}
-              autoCapitalize="none"
-              keyboardType="email-address"
-            />
-            {emailError ? <Text style={styles.fieldErrorText}>{emailError}</Text> : null}
-          </View>
+          {/* Form Card */}
+          <View style={styles.formCard}>
+            <Text style={styles.formTitle}>Inscription</Text>
 
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Mot de passe *</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={focusedInput === 'password' ? '' : '••••••••'}
-              placeholderTextColor={Colors.onSurfaceVariant}
-              value={password}
-              onChangeText={setPassword}
-              onFocus={() => setFocusedInput('password')}
-              onBlur={() => setFocusedInput(null)}
-              secureTextEntry
-            />
-          </View>
+            {error ? (
+              <View style={styles.errorBox}>
+                <MaterialIcons name="error-outline" size={18} color={ScrapbookColors.coral} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            ) : null}
+            
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>PSEUDO *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Ex: Sophie M."
+                placeholderTextColor={ScrapbookColors.ink + '60'}
+                value={pseudo}
+                onChangeText={setPseudo}
+                autoCapitalize="words"
+              />
+              {pseudoError ? <Text style={styles.fieldErrorText}>{pseudoError}</Text> : null}
+            </View>
 
-          <View style={[styles.inputGroup, { zIndex: 1000 }]}>
-            <Text style={styles.label}>Ville principale *</Text>
-            <GooglePlacesAutocomplete
-              placeholder={focusedInput === 'city' ? '' : 'Ex: Paris, Lyon...'}
-              onPress={(data) => {
-                setMainCity(data.description);
-                setIsCitySelected(true);
-              }}
-              textInputProps={{
-                onChangeText: (text) => {
-                  setMainCity(text);
-                  setIsCitySelected(false);
-                },
-                placeholderTextColor: Colors.onSurfaceVariant,
-                onFocus: () => setFocusedInput('city'),
-                onBlur: () => setFocusedInput(null),
-              }}
-              query={{
-                key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
-                language: 'fr',
-                types: '(cities)',
-                components: 'country:fr',
-              }}
-              styles={{
-                textInput: [styles.input, { marginBottom: 0 }],
-                container: { flex: 0 },
-                listView: { position: 'absolute', top: 52, zIndex: 1000, width: '100%', backgroundColor: Colors.surfaceContainerLowest, elevation: 5, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border }
-              }}
-              fetchDetails={false}
-              enablePoweredByContainer={false}
-              keyboardShouldPersistTaps="handled"
-              keepResultsAfterBlur={true}
-            />
-          </View>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>EMAIL *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="votre@email.com"
+                placeholderTextColor={ScrapbookColors.ink + '60'}
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
+              {emailError ? <Text style={styles.fieldErrorText}>{emailError}</Text> : null}
+            </View>
 
-          <Button 
-            title="S'inscrire" 
-            onPress={handleRegister} 
-            loading={loading}
-            fullWidth
-            style={styles.submitButton}
-          />
-        </View>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>MOT DE PASSE *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="••••••••"
+                placeholderTextColor={ScrapbookColors.ink + '60'}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
+            </View>
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Déjà un compte ?</Text>
-          <Link href="/(auth)/login" asChild>
-            <TouchableOpacity>
-              <Text style={styles.linkText}>Se connecter</Text>
+            <View style={[styles.inputGroup, { zIndex: 1000 }]}>
+              <Text style={styles.label}>VILLE PRINCIPALE *</Text>
+              <GooglePlacesAutocomplete
+                placeholder="Ex: Paris, Lyon..."
+                onPress={(data) => {
+                  setMainCity(data.description);
+                  setIsCitySelected(true);
+                }}
+                textInputProps={{
+                  onChangeText: (text) => {
+                    setMainCity(text);
+                    setIsCitySelected(false);
+                  },
+                  placeholderTextColor: ScrapbookColors.ink + '60',
+                }}
+                query={{
+                  key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
+                  language: 'fr',
+                  types: '(cities)',
+                  components: 'country:fr',
+                }}
+                styles={{
+                  textInput: [styles.input, { marginBottom: 0 }],
+                  container: { flex: 0 },
+                  listView: {
+                    position: 'absolute',
+                    top: 52,
+                    zIndex: 1000,
+                    width: '100%',
+                    backgroundColor: ScrapbookColors.card,
+                    borderRadius: 12,
+                    borderWidth: 2.5,
+                    borderColor: ScrapbookColors.ink,
+                    shadowColor: ScrapbookColors.ink,
+                    shadowOffset: { width: 3, height: 3 },
+                    shadowOpacity: 0.3,
+                    shadowRadius: 0,
+                    elevation: 5,
+                  }
+                }}
+                fetchDetails={false}
+                enablePoweredByContainer={false}
+                keyboardShouldPersistTaps="handled"
+                keepResultsAfterBlur={true}
+              />
+            </View>
+
+            <TouchableOpacity 
+              style={styles.submitBtn}
+              onPress={handleRegister} 
+              disabled={loading}
+              activeOpacity={0.85}
+            >
+              {loading ? (
+                <ActivityIndicator size="small" color="#FFF" />
+              ) : (
+                <Text style={styles.submitBtnText}>S'inscrire</Text>
+              )}
             </TouchableOpacity>
-          </Link>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          </View>
+
+          {/* Footer Card */}
+          <View style={styles.footerCard}>
+            <Text style={styles.footerText}>Déjà un compte ?</Text>
+            <Link href="/(auth)/login" asChild>
+              <TouchableOpacity activeOpacity={0.7}>
+                <Text style={styles.linkText}>Se connecter</Text>
+              </TouchableOpacity>
+            </Link>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.surfaceCream,
+    backgroundColor: ScrapbookColors.kraft,
   },
   scrollContent: {
     flexGrow: 1,
-    padding: Spacing.xl,
+    paddingHorizontal: 20,
+    paddingVertical: 30,
     justifyContent: 'center',
   },
   header: {
     alignItems: 'center',
-    marginBottom: Spacing.xl,
+    marginBottom: 20,
+  },
+  logoBadge: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: ScrapbookColors.teal,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 4,
+    marginBottom: 10,
+    transform: [{ rotate: '3deg' }],
   },
   title: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.headlineLg.fontSize,
-    color: Colors.primary,
-    marginBottom: Spacing.xs,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 34,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
   },
   subtitle: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyLg.fontSize,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 19,
+    color: ScrapbookColors.ink,
     textAlign: 'center',
+    marginTop: 4,
   },
-  form: {
-    width: '100%',
+  formCard: {
+    backgroundColor: ScrapbookColors.card,
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
+    padding: 20,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 5, height: 5 },
+    shadowOpacity: 0.25,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  formTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 22,
+    color: ScrapbookColors.ink,
+    marginBottom: 14,
   },
   inputGroup: {
-    marginBottom: Spacing.md,
+    marginBottom: 14,
   },
   label: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurface,
-    marginBottom: Spacing.xs,
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
+    marginBottom: 6,
+    letterSpacing: 0.5,
   },
   input: {
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyLg.fontSize,
-    color: Colors.onSurface,
+    backgroundColor: '#FFF',
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: ScrapbookColors.coral + '15',
+    borderWidth: 2,
+    borderColor: ScrapbookColors.coral,
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 14,
   },
   errorText: {
-    fontFamily: Fonts.body,
-    color: Colors.error,
-    marginBottom: Spacing.md,
-    textAlign: 'center',
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12.5,
+    color: ScrapbookColors.coral,
+    flex: 1,
   },
   fieldErrorText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.labelLg.fontSize,
-    color: Colors.error,
-    marginTop: Spacing.xs,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12,
+    color: ScrapbookColors.coral,
+    marginTop: 4,
   },
-  submitButton: {
-    marginTop: Spacing.md,
-  },
-  footer: {
-    flexDirection: 'row',
+  submitBtn: {
+    backgroundColor: ScrapbookColors.coral,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 18,
+    paddingVertical: 14,
+    alignItems: 'center',
     justifyContent: 'center',
-    marginTop: Spacing.xl,
-    gap: Spacing.xs,
+    marginTop: 10,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  submitBtnText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 16,
+    color: '#FFF',
+  },
+  footerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+    padding: 14,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 16,
+    gap: 6,
   },
   footerText: {
-    fontFamily: Fonts.body,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
   },
   linkText: {
-    fontFamily: Fonts.bodySemiBold,
-    color: Colors.primary,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 13.5,
+    color: ScrapbookColors.cobalt,
+    textDecorationLine: 'underline',
   },
 });

@@ -1,16 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, SafeAreaView, ActivityIndicator } from 'react-native';
 import { Link, router } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
-import { Button } from '../../components/ui/Button';
+import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
+import { MaterialIcons } from '@expo/vector-icons';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [focusedInput, setFocusedInput] = useState<string | null>(null);
   
   const { signIn } = useAuth();
 
@@ -34,140 +33,228 @@ export default function LoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView 
-      style={styles.container} 
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        <View style={styles.header}>
-          <Text style={styles.title}>Miamboxd</Text>
-          <Text style={styles.subtitle}>Le carnet de bord de vos expériences culinaires.</Text>
-        </View>
-
-        <View style={styles.form}>
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-          
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={focusedInput === 'email' ? '' : 'votre@email.com'}
-              placeholderTextColor={Colors.onSurfaceVariant}
-              value={email}
-              onChangeText={setEmail}
-              onFocus={() => setFocusedInput('email')}
-              onBlur={() => setFocusedInput(null)}
-              autoCapitalize="none"
-              keyboardType="email-address"
-            />
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView 
+        style={{ flex: 1 }} 
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {/* Logo & Header */}
+          <View style={styles.header}>
+            <View style={styles.logoBadge}>
+              <Text style={{ fontSize: 32 }}>🍽️</Text>
+            </View>
+            <Text style={styles.title}>GastroLog</Text>
+            <Text style={styles.subtitle}>Le carnet de bord de vos expériences culinaires.</Text>
           </View>
 
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Mot de passe</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={focusedInput === 'password' ? '' : '••••••••'}
-              placeholderTextColor={Colors.onSurfaceVariant}
-              value={password}
-              onChangeText={setPassword}
-              onFocus={() => setFocusedInput('password')}
-              onBlur={() => setFocusedInput(null)}
-              secureTextEntry
-            />
-          </View>
+          {/* Form Card */}
+          <View style={styles.formCard}>
+            <Text style={styles.formTitle}>Connexion</Text>
 
-          <Button 
-            title="Se connecter" 
-            onPress={handleLogin} 
-            loading={loading}
-            fullWidth
-            style={styles.submitButton}
-          />
-        </View>
+            {error ? (
+              <View style={styles.errorBox}>
+                <MaterialIcons name="error-outline" size={18} color={ScrapbookColors.coral} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            ) : null}
+            
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>EMAIL</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="votre@email.com"
+                placeholderTextColor={ScrapbookColors.ink + '60'}
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
+            </View>
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Pas encore de compte ?</Text>
-          <Link href="/(auth)/register" asChild>
-            <TouchableOpacity>
-              <Text style={styles.linkText}>Créer un compte</Text>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>MOT DE PASSE</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="••••••••"
+                placeholderTextColor={ScrapbookColors.ink + '60'}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
+            </View>
+
+            <TouchableOpacity 
+              style={styles.submitBtn}
+              onPress={handleLogin} 
+              disabled={loading}
+              activeOpacity={0.85}
+            >
+              {loading ? (
+                <ActivityIndicator size="small" color="#FFF" />
+              ) : (
+                <Text style={styles.submitBtnText}>Se connecter</Text>
+              )}
             </TouchableOpacity>
-          </Link>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          </View>
+
+          {/* Footer Card */}
+          <View style={styles.footerCard}>
+            <Text style={styles.footerText}>Pas encore de compte ?</Text>
+            <Link href="/(auth)/register" asChild>
+              <TouchableOpacity activeOpacity={0.7}>
+                <Text style={styles.linkText}>Créer un compte</Text>
+              </TouchableOpacity>
+            </Link>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.surfaceCream,
+    backgroundColor: ScrapbookColors.kraft,
   },
   scrollContent: {
     flexGrow: 1,
-    padding: Spacing.xl,
+    paddingHorizontal: 20,
+    paddingVertical: 30,
     justifyContent: 'center',
   },
   header: {
     alignItems: 'center',
-    marginBottom: Spacing.xl * 1.5,
+    marginBottom: 24,
+  },
+  logoBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: ScrapbookColors.sunflower,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 4,
+    marginBottom: 12,
+    transform: [{ rotate: '-4deg' }],
   },
   title: {
-    fontFamily: Fonts.heading,
-    fontSize: 48,
-    color: Colors.primary,
-    marginBottom: Spacing.xs,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 40,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
   },
   subtitle: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyLg.fontSize,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 20,
+    color: ScrapbookColors.ink,
     textAlign: 'center',
-    paddingHorizontal: Spacing.lg,
+    marginTop: 4,
   },
-  form: {
-    width: '100%',
+  formCard: {
+    backgroundColor: ScrapbookColors.card,
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
+    padding: 20,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 5, height: 5 },
+    shadowOpacity: 0.25,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  formTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 22,
+    color: ScrapbookColors.ink,
+    marginBottom: 16,
   },
   inputGroup: {
-    marginBottom: Spacing.lg,
+    marginBottom: 14,
   },
   label: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurface,
-    marginBottom: Spacing.xs,
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
+    marginBottom: 6,
+    letterSpacing: 0.5,
   },
   input: {
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyLg.fontSize,
-    color: Colors.onSurface,
+    backgroundColor: '#FFF',
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: ScrapbookColors.coral + '15',
+    borderWidth: 2,
+    borderColor: ScrapbookColors.coral,
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 14,
   },
   errorText: {
-    fontFamily: Fonts.body,
-    color: Colors.error,
-    marginBottom: Spacing.md,
-    textAlign: 'center',
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12.5,
+    color: ScrapbookColors.coral,
+    flex: 1,
   },
-  submitButton: {
-    marginTop: Spacing.md,
-  },
-  footer: {
-    flexDirection: 'row',
+  submitBtn: {
+    backgroundColor: ScrapbookColors.coral,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 18,
+    paddingVertical: 14,
+    alignItems: 'center',
     justifyContent: 'center',
-    marginTop: Spacing.xl * 1.5,
-    gap: Spacing.xs,
+    marginTop: 10,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  submitBtnText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 16,
+    color: '#FFF',
+  },
+  footerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+    padding: 14,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 16,
+    gap: 6,
   },
   footerText: {
-    fontFamily: Fonts.body,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
   },
   linkText: {
-    fontFamily: Fonts.bodySemiBold,
-    color: Colors.primary,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 13.5,
+    color: ScrapbookColors.cobalt,
+    textDecorationLine: 'underline',
   },
 });

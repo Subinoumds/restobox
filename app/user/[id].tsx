@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
   },
   cityText: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.sm,
+    fontSize: 12,
     color: Colors.onSurfaceVariant,
     marginLeft: 4,
   },
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
   },
   followStatText: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.md,
+    fontSize: 14,
     color: Colors.onSurfaceVariant,
   },
   followStatNumber: {

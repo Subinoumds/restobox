@@ -5,9 +5,9 @@ import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../constants/Co
 import { MaterialIcons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '@tanstack/react-query';
-import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import { useAuth } from '../contexts/AuthContext';
+import { FlatList } from 'react-native';
 
 export default function SearchScreen() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -84,10 +84,9 @@ export default function SearchScreen() {
       {isLoading ? (
         <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: Spacing.xl }} />
       ) : (
-        <FlashList
+        <FlatList
           data={results || []}
           renderItem={renderItem}
-          estimatedItemSize={60}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={() => (
             searchQuery.length >= 2 ? (

@@ -2,15 +2,40 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { Redirect, Tabs } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
-import { Colors, Fonts } from '../../constants/Colors';
+import { ActivityIndicator, Platform, StyleSheet, View, Text } from 'react-native';
+import { Colors, Fonts, ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { useAuth } from '../../contexts/AuthContext';
 
 function TabBarIcon(props: {
   name: React.ComponentProps<typeof MaterialIcons>['name'];
   color: string;
+  focused: boolean;
+  label: string;
 }) {
-  return <MaterialIcons size={28} {...props} />;
+  return (
+    <View style={{ alignItems: 'center', gap: 3 }}>
+      <View style={[
+        styles.iconWrap, 
+        props.focused && styles.iconWrapActive
+      ]}>
+        <MaterialIcons 
+          name={props.name}
+          size={20} 
+          color={ScrapbookColors.ink} 
+        />
+      </View>
+      <Text 
+        numberOfLines={1}
+        style={[
+          styles.navItemText, 
+          props.focused && styles.navItemTextActive,
+          { textAlign: 'center', width: 70 }
+        ]}
+      >
+        {props.label}
+      </Text>
+    </View>
+  );
 }
 
 export default function TabLayout() {
@@ -31,26 +56,21 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.onSurfaceVariant,
+        tabBarShowLabel: false,
+        tabBarActiveTintColor: ScrapbookColors.ink,
+        tabBarInactiveTintColor: ScrapbookColors.ink,
         tabBarStyle: {
           position: 'absolute',
-          backgroundColor: Platform.OS === 'ios' ? 'transparent' : Colors.surface,
-          borderTopColor: Colors.border,
-          borderTopWidth: 1,
-          paddingBottom: 4,
-          paddingTop: 8,
-          minHeight: 60,
-          elevation: 0, // Remove shadow on Android for transparency
-        },
-        tabBarBackground: () =>
-          Platform.OS === 'ios' ? (
-            <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
-          ) : undefined,
-        tabBarLabelStyle: {
-          fontFamily: Fonts.bodySemiBold,
-          fontSize: 11,
-          marginBottom: 4,
+          bottom: 0,
+          left: 0,
+          right: 0,
+          backgroundColor: ScrapbookColors.card,
+          borderTopColor: ScrapbookColors.ink,
+          borderTopWidth: 3,
+          height: Platform.OS === 'ios' ? 88 : 74,
+          paddingTop: 12,
+          paddingBottom: Platform.OS === 'ios' ? 16 : 8,
+          elevation: 10,
         },
         headerStyle: {
           backgroundColor: Platform.OS === 'ios' ? 'transparent' : Colors.surface,
@@ -59,10 +79,6 @@ export default function TabLayout() {
           shadowOpacity: 0,
           elevation: 0,
         },
-        headerBackground: () =>
-          Platform.OS === 'ios' ? (
-            <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
-          ) : undefined,
         headerTitleAlign: 'center',
         headerTitleStyle: {
           fontFamily: Fonts.heading,
@@ -76,8 +92,7 @@ export default function TabLayout() {
         options={{
           headerShown: false,
           title: 'Miamboxd',
-          tabBarLabel: 'Feed',
-          tabBarIcon: ({ color }) => <TabBarIcon name="dynamic-feed" color={color as string} />,
+          tabBarIcon: ({ color, focused }) => <TabBarIcon name="dynamic-feed" color={color} focused={focused} label="Feed" />,
         }}
       />
       <Tabs.Screen
@@ -85,34 +100,56 @@ export default function TabLayout() {
         options={{
           headerShown: false,
           title: 'Carte',
-          tabBarLabel: 'Carte',
-          tabBarIcon: ({ color }) => <TabBarIcon name="map" color={color as string} />,
+          tabBarIcon: ({ color, focused }) => <TabBarIcon name="map" color={color} focused={focused} label="Carte" />,
         }}
       />
       <Tabs.Screen
         name="diary"
         options={{
+          headerShown: false,
           title: 'Mon Journal',
-          tabBarLabel: 'Journal',
-          tabBarIcon: ({ color }) => <TabBarIcon name="menu-book" color={color as string} />,
+          tabBarIcon: ({ color, focused }) => <TabBarIcon name="menu-book" color={color} focused={focused} label="Journal" />,
         }}
       />
       <Tabs.Screen
         name="rankings"
         options={{
           title: 'Classements',
-          tabBarLabel: 'Classements',
-          tabBarIcon: ({ color }) => <TabBarIcon name="leaderboard" color={color as string} />,
+          tabBarIcon: ({ color, focused }) => <TabBarIcon name="leaderboard" color={color} focused={focused} label="Classements" />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profil',
-          tabBarLabel: 'Profil',
-          tabBarIcon: ({ color }) => <TabBarIcon name="person" color={color as string} />,
+          tabBarIcon: ({ color, focused }) => <TabBarIcon name="person" color={color} focused={focused} label="Profil" />,
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  iconWrap: {
+    width: 44,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  iconWrapActive: {
+    backgroundColor: ScrapbookColors.sunflower,
+    borderColor: ScrapbookColors.ink,
+  },
+  navItemText: {
+    fontFamily: ScrapbookFonts.workSansSemiBold,
+    fontSize: 10,
+    color: ScrapbookColors.ink,
+    opacity: 0.55,
+  },
+  navItemTextActive: {
+    opacity: 1,
+  }
+});

@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { View, StyleSheet, SectionList, ActivityIndicator, Text, TouchableOpacity, ScrollView, Modal, SafeAreaView, Dimensions, Alert } from 'react-native';
 import { router } from 'expo-router';
-import { Colors, Spacing, Fonts, FontSizes, BorderRadius, Shadows } from '../../constants/Colors';
+import { Colors, Spacing, Fonts, FontSizes, BorderRadius, Shadows, ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -11,6 +11,14 @@ import { Image } from 'expo-image';
 import { StarRating } from '../../components/ui/StarRating';
 import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { Share as RNShare } from 'react-native';
+
+const DashedLine = ({ marginTop = 14 }: { marginTop?: number }) => (
+  <View style={{ flexDirection: 'row', overflow: 'hidden', width: '100%', height: 1.5, opacity: 0.5, marginTop, marginBottom: 12 }}>
+    {Array.from({ length: 40 }).map((_, i) => (
+      <View key={i} style={{ width: 5, height: 1.5, backgroundColor: ScrapbookColors.ink, marginRight: 4 }} />
+    ))}
+  </View>
+);
 
 export default function DiaryScreen() {
   const { user, profile } = useAuth();
@@ -127,395 +135,452 @@ export default function DiaryScreen() {
 
   if (isLoading && !visits) {
     return (
-      <View style={[styles.container, { padding: Spacing.md }]}>
+      <View style={{ flex: 1, backgroundColor: ScrapbookColors.kraft, paddingTop: 60, paddingHorizontal: 20 }}>
         <ReviewSkeleton />
         <ReviewSkeleton />
-        <ReviewSkeleton />
-      </View>
-    );
-  }
-
-  if (visits?.length === 0) {
-    return (
-      <View style={styles.emptyContainer}>
-        <MaterialIcons name="menu-book" size={64} color={Colors.outlineVariant} />
-        <Text style={styles.emptyTitle}>Votre Journal est vide</Text>
-        <Text style={styles.emptySubtitle}>Commencez à noter des restaurants pour remplir votre carnet personnel.</Text>
-        <TouchableOpacity 
-          style={styles.emptyButton}
-          onPress={() => router.push('/log-visit')}
-        >
-          <Text style={styles.emptyButtonText}>Ajouter une visite</Text>
-        </TouchableOpacity>
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <SectionList
-        sections={sections}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContainer}
-        refreshing={isRefetching}
-        onRefresh={refetch}
-        renderSectionHeader={({ section: { title } }) => (
-          <View style={styles.sectionHeader}>
-            <MaterialIcons name="place" size={20} color={Colors.primary} />
-            <Text style={styles.sectionTitle}>{title}</Text>
-          </View>
-        )}
-        renderItem={({ item }) => {
-          const restaurantData = Array.isArray(item.restaurants) ? item.restaurants[0] : item.restaurants;
-          const restaurantName = restaurantData?.name || 'Restaurant Inconnu';
-          
-          let photosToShow: string[] = [];
-          if (item.food_photos && item.food_photos.length > 0) {
-            photosToShow = item.food_photos;
-          } else if (item.food_photo_url) {
-            photosToShow = [item.food_photo_url];
-          } else if (restaurantData?.photo_url) {
-            photosToShow = [restaurantData.photo_url];
-          }
+    <View style={styles.device}>
+      <SafeAreaView style={{ flex: 1 }}>
+        <View style={styles.topbar}>
+          <Text style={styles.wordmark}>Mon <Text style={styles.wordmarkHighlight}>Journal</Text></Text>
+        </View>
 
-          const dateObj = new Date(item.created_at);
-          const day = dateObj.getDate();
-          const month = dateObj.toLocaleDateString('fr-FR', { month: 'short' });
-          const year = dateObj.getFullYear();
-
-          return (
-            <View style={styles.diaryEntry}>
-              <View style={styles.dateColumn}>
-                <Text style={styles.dateDay}>{day}</Text>
-                <Text style={styles.dateMonth}>{month}</Text>
-                <Text style={styles.dateYear}>{year}</Text>
+        <SectionList
+          sections={sections}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.scroll}
+          refreshing={isRefetching}
+          onRefresh={refetch}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={() => (
+            <View style={styles.empty}>
+              <View style={styles.emptyIconWrap}>
+                <MaterialIcons name="menu-book" size={38} color={ScrapbookColors.ink} style={{ opacity: 0.5 }} />
               </View>
-
-              <View style={styles.cardContent}>
-                <View style={styles.cardHeader}>
-                  <Text style={styles.restaurantName} numberOfLines={1}>{restaurantName}</Text>
-                  {actionLoadingId === item.id ? (
-                    <ActivityIndicator size="small" color={Colors.primary} />
-                  ) : (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <TouchableOpacity onPress={() => toggleVisibility(item.id, item.visibility)}>
-                        <MaterialIcons 
-                          name={item.visibility === 'anonyme' ? 'visibility-off' : 'visibility'} 
-                          size={20} 
-                          color={Colors.onSurfaceVariant} 
-                        />
-                      </TouchableOpacity>
-                      <TouchableOpacity onPress={() => deleteVisit(item.id)}>
-                        <MaterialIcons name="delete-outline" size={20} color={Colors.error} />
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                </View>
-                
-                <View style={styles.ratingRow}>
-                  <StarRating rating={item.rating} size={16} />
-                  <Text style={styles.ratingText}>{item.rating.toFixed(1)}</Text>
-                  {item.status === 'en_attente' && (
-                    <View style={styles.pendingBadge}>
-                      <Text style={styles.pendingText}>En attente</Text>
-                    </View>
-                  )}
-                </View>
-
-                {item.review_text ? (
-                  <Text style={styles.reviewText} numberOfLines={4}>
-                    {item.review_text}
-                  </Text>
-                ) : null}
-
-                {photosToShow.length > 0 && (
-                  <ScrollView 
-                    horizontal 
-                    showsHorizontalScrollIndicator={false} 
-                    style={styles.photosScroll}
-                    contentContainerStyle={styles.photosScrollContent}
-                  >
-                    {photosToShow.map((photo, idx) => (
-                      <TouchableOpacity key={idx} activeOpacity={0.8} onPress={() => openPhotos(photosToShow)}>
-                        <Image 
-                          source={{ uri: photo }} 
-                          style={styles.thumbnail} 
-                          transition={200}
-                          contentFit="cover"
-                          placeholder={undefined}
-                          onError={() => console.log('Image failed to load:', photo)}
-                        />
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                )}
-
-                {/* Interaction Bar for Diary */}
-                <View style={styles.interactionBar}>
-                  <View style={styles.likeInfo}>
-                    <MaterialIcons name="favorite" size={20} color={Colors.error} />
-                    <Text style={styles.likeCount}>{item.likes?.length || 0}</Text>
-                  </View>
-                  <TouchableOpacity 
-                    style={styles.shareButton}
-                    onPress={() => {
-                      RNShare.share({
-                        message: `Découvre mon avis sur ${restaurantName} (Note : ${item.rating.toFixed(1)}/5) sur Miamboxd !`,
-                        title: `Avis sur ${restaurantName}`,
-                      });
-                    }}
-                  >
-                    <MaterialIcons name="ios-share" size={20} color={Colors.onSurfaceVariant} />
-                  </TouchableOpacity>
-                </View>
-
+              <Text style={styles.emptyTitle}>Pas d'autre visite pour le moment</Text>
+              <Text style={styles.emptySub}>Ajoute un nouveau ticket pour{'\n'}continuer ton carnet.</Text>
+            </View>
+          )}
+          renderSectionHeader={({ section: { title } }) => (
+            <View style={styles.header}>
+              <View style={styles.location}>
+                <MaterialIcons name="place" size={16} color={ScrapbookColors.coral} />
+                <Text style={styles.locationText}>{title}</Text>
+                <View style={styles.locationUnderline} />
               </View>
             </View>
-          );
-        }}
-      />
-
-      <TouchableOpacity 
-        style={styles.fab}
-        onPress={() => router.push('/log-visit')}
-      >
-        <MaterialIcons name="add" size={32} color="#FFFFFF" />
-      </TouchableOpacity>
-
-      {/* Fullscreen Photo Gallery Modal */}
-      <Modal
-        visible={isPhotoModalVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsPhotoModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <SafeAreaView style={styles.modalSafeArea}>
-            <TouchableOpacity 
-              style={styles.closeModalButton} 
-              onPress={() => setIsPhotoModalVisible(false)}
-            >
-              <MaterialIcons name="close" size={28} color="#FFF" />
-            </TouchableOpacity>
+          )}
+          renderItem={({ item }) => {
+            const restaurantData = Array.isArray(item.restaurants) ? item.restaurants[0] : item.restaurants;
+            const restaurantName = restaurantData?.name || 'Restaurant Inconnu';
             
-            <ScrollView 
-              horizontal 
-              pagingEnabled 
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.galleryScrollContainer}
-            >
-              {selectedPhotos.map((photo, idx) => (
-                <View key={idx} style={[styles.galleryImageWrapper, { width: screenWidth }]}>
-                  <Image 
-                    source={{ uri: photo }} 
-                    style={styles.fullScreenImage} 
-                    contentFit="contain"
-                  />
-                  {selectedPhotos.length > 1 && (
-                    <Text style={styles.galleryCounter}>{idx + 1} / {selectedPhotos.length}</Text>
-                  )}
+            let photosToShow: string[] = [];
+            if (item.food_photos && item.food_photos.length > 0) {
+              photosToShow = item.food_photos;
+            } else if (item.food_photo_url) {
+              photosToShow = [item.food_photo_url];
+            } else if (restaurantData?.photo_url) {
+              photosToShow = [restaurantData.photo_url];
+            }
+
+            const dateObj = new Date(item.created_at);
+            const day = dateObj.getDate().toString().padStart(2, '0');
+            const month = dateObj.toLocaleDateString('fr-FR', { month: 'short' }).toUpperCase().replace('.', '');
+            const year = dateObj.getFullYear();
+
+            return (
+              <View style={styles.entry}>
+                <View style={styles.datebadge}>
+                  <Text style={styles.datebadgeD}>{day}</Text>
+                  <Text style={styles.datebadgeM}>{month}</Text>
+                  <Text style={styles.datebadgeY}>{year}</Text>
                 </View>
-              ))}
-            </ScrollView>
-          </SafeAreaView>
-        </View>
-      </Modal>
+
+                <View style={styles.card}>
+                  <View style={styles.cardTop}>
+                    <Text style={styles.restoName} numberOfLines={2}>{restaurantName}</Text>
+                    <View style={[styles.status, item.status === 'validé' ? styles.statusValid : styles.statusPending]}>
+                      <Text style={[styles.statusText, item.status === 'validé' && styles.statusTextValid]}>
+                        {item.status === 'validé' ? 'Validé' : 'En attente'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.starsRow}>
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <MaterialIcons key={s} name="star" size={13} color={s <= Math.round(item.rating) ? ScrapbookColors.coral : ScrapbookColors.ink + '40'} />
+                    ))}
+                    <Text style={styles.starsNum}>{item.rating.toFixed(1)}</Text>
+                  </View>
+
+                  {item.review_text ? (
+                    <Text style={styles.review} numberOfLines={4}>{item.review_text}</Text>
+                  ) : null}
+
+                  {photosToShow.length > 0 && (
+                    <ScrollView 
+                      horizontal 
+                      showsHorizontalScrollIndicator={false}
+                      style={{ marginTop: 10, marginHorizontal: -10 }}
+                      contentContainerStyle={{ paddingHorizontal: 10, paddingVertical: 10, gap: 10 }}
+                    >
+                      {photosToShow.map((photo, idx) => (
+                        <TouchableOpacity 
+                          key={idx} 
+                          style={[
+                            styles.thumb, 
+                            idx % 3 === 0 && { transform: [{ rotate: '-4deg' }] },
+                            idx % 3 === 1 && { transform: [{ rotate: '2deg' }] },
+                            idx % 3 === 2 && { transform: [{ rotate: '-2deg' }] }
+                          ]}
+                          activeOpacity={0.8} 
+                          onPress={() => openPhotos(photosToShow)}
+                        >
+                          <Image source={{ uri: photo }} style={styles.thumbInner} contentFit="cover" />
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  )}
+
+                  <DashedLine marginTop={photosToShow.length > 0 ? 4 : 14} />
+                  <View style={styles.cardFooter}>
+                    <View style={styles.like}>
+                      <MaterialIcons name="favorite" size={18} color={ScrapbookColors.coral} />
+                      <Text style={styles.likeText}>{item.likes?.length || 0}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      {actionLoadingId === item.id ? (
+                        <ActivityIndicator size="small" color={ScrapbookColors.ink} style={{ width: 30, height: 30 }} />
+                      ) : (
+                        <>
+                          <TouchableOpacity style={styles.iconbtn} onPress={() => toggleVisibility(item.id, item.visibility)}>
+                            <MaterialIcons name={item.visibility === 'anonyme' ? 'visibility-off' : 'visibility'} size={18} color={ScrapbookColors.ink} />
+                          </TouchableOpacity>
+                          <TouchableOpacity style={styles.iconbtn} onPress={() => deleteVisit(item.id)}>
+                            <MaterialIcons name="delete-outline" size={18} color={ScrapbookColors.ink} />
+                          </TouchableOpacity>
+                        </>
+                      )}
+                    </View>
+                  </View>
+                </View>
+              </View>
+            );
+          }}
+        />
+
+        <TouchableOpacity style={styles.fab} onPress={() => router.push('/log-visit')}>
+          <MaterialIcons name="add" size={24} color="#FFF" />
+        </TouchableOpacity>
+
+        {/* Fullscreen Photo Gallery Modal */}
+        <Modal
+          visible={isPhotoModalVisible}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setIsPhotoModalVisible(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <SafeAreaView style={styles.modalSafeArea}>
+              <TouchableOpacity 
+                style={styles.closeModalButton} 
+                onPress={() => setIsPhotoModalVisible(false)}
+              >
+                <MaterialIcons name="close" size={28} color="#FFF" />
+              </TouchableOpacity>
+              
+              <ScrollView 
+                horizontal 
+                pagingEnabled 
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.galleryScrollContainer}
+              >
+                {selectedPhotos.map((photo, idx) => (
+                  <View key={idx} style={[styles.galleryImageWrapper, { width: screenWidth }]}>
+                    <Image 
+                      source={{ uri: photo }} 
+                      style={styles.fullScreenImage} 
+                      contentFit="contain"
+                    />
+                    {selectedPhotos.length > 1 && (
+                      <Text style={styles.galleryCounter}>{idx + 1} / {selectedPhotos.length}</Text>
+                    )}
+                  </View>
+                ))}
+              </ScrollView>
+            </SafeAreaView>
+          </View>
+        </Modal>
+      </SafeAreaView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  device: {
     flex: 1,
-    backgroundColor: Colors.surfaceCream,
+    backgroundColor: ScrapbookColors.kraft,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceCream,
+  topbar: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 6,
+    zIndex: 2,
   },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceCream,
-    padding: Spacing.xl,
-  },
-  emptyTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.titleLg.fontSize,
-    color: Colors.onSurface,
-    marginTop: Spacing.md,
-    marginBottom: Spacing.sm,
-  },
-  emptySubtitle: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyLg.fontSize,
-    color: Colors.onSurfaceVariant,
+  wordmark: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 22,
+    color: ScrapbookColors.ink,
     textAlign: 'center',
-    marginBottom: Spacing.xl,
   },
-  emptyButton: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.full,
+  wordmarkHighlight: {
+    color: ScrapbookColors.coral,
   },
-  emptyButtonText: {
-    color: '#FFF',
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelLg.fontSize,
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 8,
+    zIndex: 2,
   },
-  listContainer: {
-    padding: Spacing.md,
-    paddingTop: 110, // Increased to avoid header overlap
-    paddingBottom: 120,
-  },
-  sectionHeader: {
+  location: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceCream,
-    paddingVertical: Spacing.sm,
-    marginBottom: Spacing.md,
-    borderBottomWidth: 2,
-    borderBottomColor: Colors.primary,
     alignSelf: 'flex-start',
-    paddingRight: Spacing.md,
+    gap: 6,
   },
-  sectionTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.titleLg.fontSize,
-    color: Colors.primary,
+  locationText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 16,
+    color: ScrapbookColors.ink,
+  },
+  locationUnderline: {
+    position: 'absolute',
+    left: 0,
+    right: -6,
+    bottom: -2,
+    height: 8,
+    backgroundColor: 'rgba(255,201,60,.7)',
+    zIndex: -1,
+    borderRadius: 2,
+  },
+  scroll: {
+    paddingTop: 14,
+    paddingBottom: 130,
+  },
+  entry: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 20,
+    marginBottom: 26,
+  },
+  datebadge: {
+    width: 60,
+    height: 76,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    transform: [{ rotate: '-3deg' }],
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  datebadgeD: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 24,
+    color: ScrapbookColors.coral,
+    lineHeight: 24,
+  },
+  datebadgeM: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 9.5,
+    color: ScrapbookColors.ink,
+    letterSpacing: 0.5,
+    marginTop: 4,
+  },
+  datebadgeY: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 9,
+    color: ScrapbookColors.ink,
+    opacity: 0.55,
+  },
+  card: {
+    flex: 1,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 16,
+    padding: 16,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 5,
+  },
+  cardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  restoName: {
+    flex: 1,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 18,
+    color: ScrapbookColors.ink,
+    lineHeight: 21,
+  },
+  status: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: ScrapbookColors.ink,
+  },
+  statusPending: {
+    backgroundColor: ScrapbookColors.sunflower,
+  },
+  statusValid: {
+    backgroundColor: ScrapbookColors.coral,
+  },
+  statusText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 9.5,
+    textTransform: 'uppercase',
+    color: ScrapbookColors.ink,
+  },
+  statusTextValid: {
+    color: '#FFF',
+  },
+  starsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 8,
+  },
+  starsNum: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 12.5,
+    color: ScrapbookColors.ink,
     marginLeft: 4,
   },
-  diaryEntry: {
+  review: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 13,
+    lineHeight: 20,
+    color: ScrapbookColors.ink,
+    opacity: 0.85,
+    marginTop: 10,
+  },
+  photostrip: {
     flexDirection: 'row',
-    marginBottom: Spacing.xl,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    paddingBottom: Spacing.md,
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 2,
   },
-  dateColumn: {
-    width: 50,
-    alignItems: 'center',
-    paddingTop: 4,
+  thumb: {
+    width: 76,
+    height: 76,
+    borderRadius: 4,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    padding: 3,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 2, height: 3 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 3,
   },
-  dateDay: {
-    fontFamily: Fonts.heading,
-    fontSize: 24,
-    color: Colors.primary,
-    lineHeight: 28,
+  thumbInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: ScrapbookColors.ink,
   },
-  dateMonth: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
-    textTransform: 'uppercase',
-  },
-  dateYear: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
-    opacity: 0.7,
-  },
-  cardContent: {
-    flex: 1,
-    marginLeft: Spacing.sm,
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    ...Shadows.card,
-  },
-  cardHeader: {
+  cardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 2,
+    opacity: 0.9,
   },
-  restaurantName: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.titleLg.fontSize,
-    color: Colors.onSurface,
-    flex: 1,
-  },
-  ratingRow: {
+  like: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: Spacing.sm,
+    gap: 6,
   },
-  ratingText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
-    marginLeft: Spacing.xs,
+  likeText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
   },
-  pendingBadge: {
-    backgroundColor: Colors.surfaceContainerHigh,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
-    marginLeft: Spacing.sm,
-  },
-  pendingText: {
-    fontFamily: Fonts.body,
-    fontSize: 10,
-    color: Colors.onSurfaceVariant,
-  },
-  reviewText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyMd.fontSize,
-    lineHeight: FontSizes.bodyMd.lineHeight,
-    color: Colors.onSurface,
-    marginBottom: Spacing.sm,
-  },
-  photosScroll: {
-    marginTop: Spacing.xs,
-  },
-  photosScrollContent: {
-    gap: Spacing.sm,
-    paddingRight: Spacing.md,
-  },
-  thumbnail: {
-    width: 80,
-    height: 100,
-    borderRadius: BorderRadius.md,
-    backgroundColor: Colors.surfaceContainer,
-  },
-  interactionBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  iconbtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    backgroundColor: ScrapbookColors.card,
     alignItems: 'center',
-    marginTop: Spacing.md,
-    paddingTop: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
+    justifyContent: 'center',
   },
-  likeInfo: {
-    flexDirection: 'row',
+  empty: {
+    marginHorizontal: 20,
+    marginTop: 30,
+    padding: 30,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderStyle: 'dashed',
+    borderRadius: 16,
     alignItems: 'center',
-    gap: Spacing.xs,
   },
-  likeCount: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
+  emptyIconWrap: {
+    marginBottom: 8,
   },
-  shareButton: {
-    padding: Spacing.xs,
+  emptyTitle: {
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 20,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
+  },
+  emptySub: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
+    opacity: 0.6,
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 18,
   },
   fab: {
     position: 'absolute',
-    bottom: 90,
-    right: Spacing.xl,
-    backgroundColor: Colors.primary,
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    justifyContent: 'center',
+    right: 20,
+    bottom: 114,
+    zIndex: 11,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: ScrapbookColors.coral,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
     alignItems: 'center',
-    ...Shadows.card,
-    zIndex: 10,
+    justifyContent: 'center',
+    transform: [{ rotate: '-4deg' }],
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 8,
   },
   modalOverlay: {
     flex: 1,
@@ -529,7 +594,7 @@ const styles = StyleSheet.create({
     top: 40,
     right: 20,
     zIndex: 20,
-    padding: Spacing.sm,
+    padding: 8,
   },
   galleryScrollContainer: {
     alignItems: 'center',
@@ -547,7 +612,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 40,
     color: '#FFF',
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyLg.fontSize,
+    fontFamily: ScrapbookFonts.workSansSemiBold,
+    fontSize: 16,
   }
 });

@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Dimensions, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Dimensions, TouchableOpacity, SafeAreaView, FlatList } from 'react-native';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, router } from 'expo-router';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
+import { useLocalSearchParams, router, Stack } from 'expo-router';
+import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { ReviewCard } from '../../components/ReviewCard';
 import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { Button } from '../../components/ui/Button';
-import { FlashList } from '@shopify/flash-list';
 import { useAuth } from '../../contexts/AuthContext';
 import { useReviewAction } from '../../hooks/useReviewAction';
 import { useFollows } from '../../hooks/useFollows';
@@ -21,8 +20,6 @@ const GRADES = [
   { title: 'Gastronome', icon: '⭐', color: '#E11D48', min: 50, desc: '50 restos explorés. Vous êtes une référence dans votre ville !' },
   { title: 'Critique Étoilé', icon: '👑', color: '#F59E0B', min: 100, desc: '100+ restos ! Les plus grands critiques vous envient.' },
 ];
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams();
@@ -89,29 +86,57 @@ export default function UserProfileScreen() {
 
   if (loadingProfile || loadingStats) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
+      <SafeAreaView style={styles.device}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color={ScrapbookColors.ink} />
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (!profile) {
     return (
-      <View style={styles.centerContainer}>
-        <MaterialIcons name="person-off" size={64} color={Colors.outlineVariant} />
-        <Text style={styles.errorText}>Utilisateur introuvable.</Text>
-        <Button title="Retour" onPress={() => router.back()} style={{ marginTop: Spacing.lg }} />
-      </View>
+      <SafeAreaView style={styles.device}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.topbar}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.8}>
+            <MaterialIcons name="arrow-back" size={20} color={ScrapbookColors.ink} />
+          </TouchableOpacity>
+          <Text style={styles.wordmark}>Profil</Text>
+          <View style={{ width: 36 }} />
+        </View>
+        <View style={styles.centerContainer}>
+          <View style={styles.empty}>
+            <MaterialIcons name="person-off" size={44} color={ScrapbookColors.ink} style={{ opacity: 0.6 }} />
+            <Text style={styles.emptyTitle}>Utilisateur introuvable</Text>
+            <Button title="Retour" onPress={() => router.back()} style={{ marginTop: 16 }} />
+          </View>
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (profile.is_public === false) {
     return (
-      <View style={styles.centerContainer}>
-        <MaterialIcons name="lock" size={64} color={Colors.outlineVariant} />
-        <Text style={styles.errorText}>Ce profil est privé.</Text>
-        <Button title="Retour" onPress={() => router.back()} style={{ marginTop: Spacing.lg }} />
-      </View>
+      <SafeAreaView style={styles.device}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.topbar}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.8}>
+            <MaterialIcons name="arrow-back" size={20} color={ScrapbookColors.ink} />
+          </TouchableOpacity>
+          <Text style={styles.wordmark}>{profile.pseudo}</Text>
+          <View style={{ width: 36 }} />
+        </View>
+        <View style={styles.centerContainer}>
+          <View style={styles.empty}>
+            <MaterialIcons name="lock" size={44} color={ScrapbookColors.ink} style={{ opacity: 0.6 }} />
+            <Text style={styles.emptyTitle}>Profil privé</Text>
+            <Text style={styles.emptySub}>Cet utilisateur a choisi de conserver son profil privé.</Text>
+            <Button title="Retour" onPress={() => router.back()} style={{ marginTop: 16 }} />
+          </View>
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -157,9 +182,9 @@ export default function UserProfileScreen() {
 
   const renderHeader = () => (
     <View>
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.avatarContainer}>
+      {/* Avatar & Pseudo Zone */}
+      <View style={styles.avatarzone}>
+        <View style={styles.avatarWrap}>
           {profile.avatar_url && !avatarError ? (
             <Image 
               source={{ uri: profile.avatar_url }} 
@@ -169,26 +194,28 @@ export default function UserProfileScreen() {
               onError={() => setAvatarError(true)}
             />
           ) : (
-            <View style={styles.avatarPlaceholder}>
+            <View style={styles.avatar}>
               <Text style={styles.avatarInitial}>{profile.pseudo.charAt(0).toUpperCase()}</Text>
             </View>
           )}
         </View>
 
         <Text style={styles.pseudo}>{profile.pseudo}</Text>
-        
-        <View style={[styles.gradeBadge, { backgroundColor: currentGrade.color + '18', borderColor: currentGrade.color + '40' }]}>
-          <Text style={styles.gradeEmoji}>{currentGrade.icon}</Text>
-          <Text style={[styles.gradeTitle, { color: currentGrade.color }]}>{currentGrade.title}</Text>
+
+        <View style={styles.gradeBadge}>
+          <MaterialIcons name="restaurant" size={16} color={ScrapbookColors.coral} />
+          <Text style={styles.gradeName}>{currentGrade.title}</Text>
         </View>
 
-        {profile.main_city && (
-          <View style={styles.cityBadge}>
-            <MaterialIcons name="location-on" size={14} color={Colors.onSurfaceVariant} />
-            <Text style={styles.cityText}>{profile.main_city}</Text>
+        {profile.main_city ? (
+          <View style={styles.locchipCenter}>
+            <View style={styles.locchip}>
+              <MaterialIcons name="location-on" size={13} color={ScrapbookColors.coral} />
+              <Text style={styles.locchipText}>{profile.main_city}</Text>
+            </View>
           </View>
-        )}
-        
+        ) : null}
+
         {/* Social Stats */}
         <View style={styles.followStatsRow}>
           <Text style={styles.followStatText}>
@@ -200,61 +227,80 @@ export default function UserProfileScreen() {
           </Text>
         </View>
 
-        {/* Follow Button */}
-        {user && user.id !== profile.id && (
-          <Button 
-            title={isFollowing ? "Abonné" : "S'abonner"} 
-            variant={isFollowing ? "outline" : "primary"}
-            onPress={toggleFollow}
-            loading={isFollowLoading}
-            style={styles.followButton}
-          />
-        )}
+        {/* Follow Button & Options */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 }}>
+          {user && user.id !== profile.id && (
+            <TouchableOpacity 
+              style={[
+                styles.followBtn, 
+                isFollowing ? styles.followBtnActive : styles.followBtnInactive
+              ]}
+              onPress={toggleFollow}
+              disabled={isFollowLoading}
+              activeOpacity={0.8}
+            >
+              {isFollowLoading ? (
+                <ActivityIndicator size="small" color={isFollowing ? ScrapbookColors.ink : '#FFF'} />
+              ) : (
+                <Text style={[
+                  styles.followBtnText, 
+                  isFollowing ? styles.followBtnTextActive : styles.followBtnTextInactive
+                ]}>
+                  {isFollowing ? 'Abonné' : "S'abonner"}
+                </Text>
+              )}
+            </TouchableOpacity>
+          )}
+
+          {user?.id !== profile.id && (
+            <TouchableOpacity 
+              style={styles.moreBtn}
+              onPress={() => showOptions(undefined, profile.id, false)}
+              activeOpacity={0.8}
+            >
+              <MaterialIcons name="more-horiz" size={20} color={ScrapbookColors.ink} />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* Stats Cards */}
-      <View style={styles.statsContainer}>
-        <View style={styles.statCard}>
-          <Text style={styles.statValue}>{stats?.total_distinct_restaurants || 0}</Text>
-          <Text style={styles.statLabel}>Restos{'\n'}Visités</Text>
+      <View style={styles.statsrow}>
+        <View style={[styles.statcard, { transform: [{ rotate: '-1.2deg' }] }]}>
+          <Text style={styles.statNum}>{stats?.total_distinct_restaurants || 0}</Text>
+          <Text style={styles.statLabel}>Restos{'\n'}visités</Text>
         </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statValue}>{stats?.total_cities || 0}</Text>
-          <Text style={styles.statLabel}>Villes{'\n'}Explorées</Text>
+        <View style={[styles.statcard, { transform: [{ rotate: '1deg' }] }]}>
+          <Text style={styles.statNum}>{stats?.total_cities || 0}</Text>
+          <Text style={styles.statLabel}>Villes{'\n'}explorées</Text>
         </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statValue}>
+        <View style={[styles.statcard, { transform: [{ rotate: '-0.6deg' }] }]}>
+          <Text style={styles.statNum}>
             {stats?.avg_rating_given ? Number(stats.avg_rating_given).toFixed(1) : '-'}
           </Text>
-          <Text style={styles.statLabel}>Note{'\n'}Moyenne</Text>
+          <Text style={styles.statLabel}>Note{'\n'}moyenne</Text>
         </View>
-        
-        {user?.id !== profile.id && (
-          <TouchableOpacity 
-            style={{ padding: Spacing.sm }}
-            onPress={() => showOptions(undefined, profile.id, false)}
-          >
-            <MaterialIcons name="more-horiz" size={24} color={Colors.onSurfaceVariant} />
-          </TouchableOpacity>
-        )}
       </View>
-      <Text style={[styles.sectionTitle, { marginLeft: Spacing.containerMargin, marginTop: Spacing.xl, marginBottom: Spacing.md }]}>Ses avis publics</Text>
+
+      <Text style={styles.sectionLabel}>Ses avis publics</Text>
     </View>
   );
 
   const renderEmpty = () => {
     if (isBlocked) {
       return (
-        <View style={styles.emptyContainer}>
-          <MaterialIcons name="block" size={48} color={Colors.error} style={{ marginBottom: Spacing.sm }} />
-          <Text style={styles.emptyText}>Vous avez bloqué cet utilisateur. Ses avis sont masqués.</Text>
+        <View style={styles.empty}>
+          <MaterialIcons name="block" size={44} color={ScrapbookColors.coral} style={{ marginBottom: 8 }} />
+          <Text style={styles.emptyTitle}>Utilisateur bloqué</Text>
+          <Text style={styles.emptySub}>Vous avez bloqué cet utilisateur. Ses avis sont masqués.</Text>
         </View>
       );
     }
     return (
-      <View style={styles.emptyContainer}>
-        <MaterialIcons name="local-dining" size={48} color={Colors.primary} style={{ marginBottom: Spacing.sm }} />
-        <Text style={styles.emptyText}>Aucun avis public pour le moment. Revenez plus tard !</Text>
+      <View style={styles.empty}>
+        <MaterialIcons name="restaurant" size={44} color={ScrapbookColors.ink} style={{ opacity: 0.6, marginBottom: 8 }} />
+        <Text style={styles.emptyTitle}>Aucun avis public</Text>
+        <Text style={styles.emptySub}>Aucun avis public pour le moment. Revenez plus tard !</Text>
       </View>
     );
   };
@@ -262,13 +308,23 @@ export default function UserProfileScreen() {
   const listData = isBlocked ? [] : (loadingVisits ? [1, 2, 3] : (visits || []));
 
   return (
-    <View style={styles.container}>
-      <FlashList
+    <SafeAreaView style={styles.device}>
+      <Stack.Screen options={{ headerShown: false }} />
+      {/* Topbar with Back Button */}
+      <View style={styles.topbar}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.8}>
+          <MaterialIcons name="arrow-back" size={20} color={ScrapbookColors.ink} />
+        </TouchableOpacity>
+        <Text style={styles.wordmark} numberOfLines={1}>{profile.pseudo}</Text>
+        <View style={{ width: 36 }} />
+      </View>
+
+      <FlatList
         data={listData}
         renderItem={({ item, index }: any) => {
           if (loadingVisits) {
             return (
-              <View style={{ paddingHorizontal: Spacing.containerMargin, paddingBottom: Spacing.md }}>
+              <View style={{ paddingHorizontal: 20, paddingBottom: 14 }}>
                 <ReviewSkeleton />
               </View>
             );
@@ -281,7 +337,7 @@ export default function UserProfileScreen() {
           const isLikedByMe = visit.likes?.some((l: any) => l.user_id === user?.id);
           
           return (
-            <View style={{ paddingHorizontal: Spacing.containerMargin, paddingBottom: Spacing.sm }}>
+            <View style={{ paddingHorizontal: 20, paddingBottom: 14 }}>
               <ReviewCard
                 userName={profile.pseudo}
                 userAvatar={profile.avatar_url}
@@ -294,7 +350,7 @@ export default function UserProfileScreen() {
                 isAnonymous={false}
                 likesCount={likesCount}
                 isLikedByMe={isLikedByMe}
-                style={styles.reviewCard}
+                index={index}
                 onPress={() => router.push(`/restaurant/${(visit.restaurant as any)?.id}`)}
                 onLikePress={() => handleLike(visit.id, isLikedByMe)}
                 onOptionsPress={() => showOptions('review', visit.id, false)}
@@ -302,87 +358,272 @@ export default function UserProfileScreen() {
             </View>
           );
         }}
-        keyExtractor={(item: any) => item.id}
+        keyExtractor={(item: any, idx: number) => item?.id || String(idx)}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmpty}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.surfaceCream },
-  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.surfaceCream, padding: Spacing.xl },
-  scrollContent: { paddingBottom: Spacing.xl * 2 },
-  errorText: { fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurfaceVariant, marginTop: Spacing.md, textAlign: 'center' },
-  
-  // Header
-  header: { alignItems: 'center', padding: Spacing.xl, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  avatarContainer: { marginBottom: Spacing.md },
-  avatar: { width: 90, height: 90, borderRadius: 45, backgroundColor: Colors.surfaceContainerHigh },
-  avatarPlaceholder: { width: 90, height: 90, borderRadius: 45, backgroundColor: Colors.surfaceContainerHigh, alignItems: 'center', justifyContent: 'center' },
-  avatarInitial: { color: Colors.primary, fontFamily: Fonts.heading, fontSize: 40 },
-  pseudo: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.onSurface, marginBottom: Spacing.xs },
-  
-  // Grade
+  device: {
+    flex: 1,
+    backgroundColor: ScrapbookColors.kraft,
+  },
+  topbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 8,
+    zIndex: 2,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wordmark: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 22,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
+  },
+  centerContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  scrollContent: {
+    paddingBottom: 60,
+  },
+
+  avatarzone: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  avatarWrap: {
+    position: 'relative',
+  },
+  avatar: {
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    backgroundColor: ScrapbookColors.cobalt,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 4,
+    overflow: 'hidden',
+  },
+  avatarInitial: {
+    color: '#FFF',
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 40,
+  },
+
+  pseudo: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 20,
+    color: ScrapbookColors.ink,
+    marginTop: 12,
+  },
+
   gradeBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: Spacing.md, paddingVertical: 8,
-    borderRadius: BorderRadius.full, borderWidth: 1.5, marginBottom: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 0,
+    elevation: 3,
   },
-  gradeEmoji: { fontSize: 18 },
-  gradeTitle: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelLg.fontSize },
-  
-  // City
-  cityBadge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.sm,
-    marginTop: Spacing.xs,
+  gradeName: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 13.5,
+    color: ScrapbookColors.ink,
   },
-  cityText: {
-    fontFamily: Fonts.body,
-    fontSize: 12,
-    color: Colors.onSurfaceVariant,
-    marginLeft: 4,
+
+  locchipCenter: {
+    alignItems: 'center',
+    marginTop: 10,
   },
+  locchip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  locchipText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
+  },
+
   followStatsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: Spacing.sm,
-    marginBottom: Spacing.sm,
+    marginTop: 12,
   },
   followStatText: {
-    fontFamily: Fonts.body,
-    fontSize: 14,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
   },
   followStatNumber: {
-    fontFamily: Fonts.bodySemiBold,
-    color: Colors.onSurface,
+    fontFamily: ScrapbookFonts.monoBold,
+    color: ScrapbookColors.ink,
   },
   followStatDot: {
-    marginHorizontal: Spacing.sm,
-    color: Colors.outline,
-  },
-  followButton: {
-    marginTop: Spacing.sm,
-    width: 140,
+    marginHorizontal: 8,
+    color: ScrapbookColors.ink,
+    opacity: 0.5,
   },
 
-  // Stats
-  statsContainer: { flexDirection: 'row', paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, backgroundColor: Colors.surfaceCream, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  statCard: { alignItems: 'center', width: (SCREEN_WIDTH - Spacing.lg * 2) / 2 },
-  statValue: { fontFamily: Fonts.heading, fontSize: 28, color: Colors.primary, marginBottom: 2 },
-  statLabel: { fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant, textAlign: 'center', textTransform: 'uppercase', letterSpacing: 0.5 },
+  followBtn: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 120,
+  },
+  followBtnInactive: {
+    backgroundColor: ScrapbookColors.coral,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 3,
+  },
+  followBtnActive: {
+    backgroundColor: ScrapbookColors.card,
+  },
+  followBtnText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 13.5,
+  },
+  followBtnTextInactive: {
+    color: '#FFF',
+  },
+  followBtnTextActive: {
+    color: ScrapbookColors.ink,
+  },
 
-  // Visits
-  visitsSection: { padding: Spacing.containerMargin, paddingTop: Spacing.xl },
-  sectionTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.titleLg.fontSize, color: Colors.onSurface, marginBottom: Spacing.md },
-  feed: { gap: Spacing.md },
-  reviewCard: { marginBottom: Spacing.sm },
-  emptyContainer: { alignItems: 'center', paddingVertical: Spacing.xl * 2 },
-  emptyText: { fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurfaceVariant, marginTop: Spacing.md, textAlign: 'center' },
+  moreBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  statsrow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 6,
+  },
+  statcard: {
+    flex: 1,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 12,
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 0,
+    elevation: 3,
+  },
+  statNum: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 22,
+    color: ScrapbookColors.coral,
+  },
+  statLabel: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 10,
+    color: ScrapbookColors.ink,
+    opacity: 0.7,
+    marginTop: 3,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+
+  sectionLabel: {
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 22,
+    color: ScrapbookColors.ink,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 10,
+  },
+
+  empty: {
+    marginHorizontal: 20,
+    marginTop: 20,
+    padding: 30,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderStyle: 'dashed',
+    borderRadius: 16,
+    alignItems: 'center',
+  },
+  emptyTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 18,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
+  },
+  emptySub: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12.5,
+    color: ScrapbookColors.ink,
+    opacity: 0.65,
+    textAlign: 'center',
+    marginTop: 8,
+    lineHeight: 18,
+  },
 });

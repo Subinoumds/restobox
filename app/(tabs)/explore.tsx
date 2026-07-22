@@ -157,7 +157,7 @@ export default function ExploreScreen() {
     <View style={styles.container}>
       <MapView 
         ref={mapRef}
-        provider={PROVIDER_GOOGLE}
+        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
         style={styles.map} 
         initialRegion={mapRegion}
         showsUserLocation={true}

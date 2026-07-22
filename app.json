@@ -2,7 +2,7 @@
   "expo": {
     "name": "Miamboxd",
     "slug": "miamboxd",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "miamboxd",
@@ -10,6 +10,11 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.miamboxd.app",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyCpZDenpCAfNSRrN8QT4oDJfoK7-HccPvw"
+        }
+      },
       "infoPlist": {
         "NSCameraUsageDescription": "Miamboxd nécessite l'accès à l'appareil photo pour vous permettre de photographier vos tickets de caisse et vos plats.",
         "NSPhotoLibraryUsageDescription": "Miamboxd nécessite l'accès à votre galerie pour ajouter des photos à vos avis.",
@@ -19,6 +24,11 @@
     },
     "android": {
       "package": "com.miamboxd.app",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyCpZDenpCAfNSRrN8QT4oDJfoK7-HccPvw"
+        }
+      },
       "adaptiveIcon": {
         "backgroundColor": "#C9A876",
         "foregroundImage": "./assets/images/icon.png"

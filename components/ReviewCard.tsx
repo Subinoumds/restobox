@@ -169,11 +169,21 @@ export function ReviewCard({
         </View>
       )}
 
-      {/* Footer Info */}
-      <View style={styles.restoRow}>
-        <Text style={styles.restoName} numberOfLines={1}>{restaurantName}</Text>
-        <View style={styles.score}>
-          <Text style={styles.scoreText}>{rating.toFixed(1)}/5</Text>
+      {/* Restaurant Info Card */}
+      <View style={styles.restoContainer}>
+        <View style={styles.restoHeaderTag}>
+          <MaterialIcons name="restaurant" size={13} color={ScrapbookColors.ink} style={{ opacity: 0.7 }} />
+          <Text style={styles.restoTagText}>A MANGÉ CHEZ</Text>
+        </View>
+        <View style={styles.restoRow}>
+          <View style={styles.restoBadge}>
+            <MaterialIcons name="place" size={18} color={ScrapbookColors.coral} />
+            <Text style={styles.restoName} numberOfLines={1}>{restaurantName}</Text>
+          </View>
+          <View style={styles.score}>
+            <MaterialIcons name="star" size={15} color="#FFF" />
+            <Text style={styles.scoreText}>{rating.toFixed(1)}/5</Text>
+          </View>
         </View>
       </View>
 
@@ -351,32 +361,74 @@ const styles = StyleSheet.create({
     color: ScrapbookColors.ink,
     lineHeight: 30,
   },
+  restoContainer: {
+    marginTop: 14,
+    paddingHorizontal: 2,
+  },
+  restoHeaderTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 6,
+    paddingLeft: 2,
+  },
+  restoTagText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 10.5,
+    color: ScrapbookColors.ink,
+    opacity: 0.75,
+    letterSpacing: 0.6,
+  },
   restoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 16,
-    paddingHorizontal: 4,
     gap: 10,
+  },
+  restoBadge: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 8,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 0,
+    elevation: 3,
   },
   restoName: {
     flex: 1,
     fontFamily: ScrapbookFonts.bricolageExtraBold,
-    fontSize: 19,
+    fontSize: 16,
     color: ScrapbookColors.ink,
-    lineHeight: 22,
+    lineHeight: 20,
   },
   score: {
-    backgroundColor: ScrapbookColors.ink,
-    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: ScrapbookColors.coral,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 14,
+    paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: 20,
+    gap: 4,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 0,
+    elevation: 3,
   },
   scoreText: {
-    fontFamily: ScrapbookFonts.monoBold,
-    fontSize: 13,
-    color: '#fff',
-    lineHeight: 13,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 14.5,
+    color: '#FFF',
+    lineHeight: 18,
   },
   interactionBar: {
     flexDirection: 'row',

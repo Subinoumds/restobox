@@ -60,34 +60,61 @@ export default function FeedScreen() {
     })();
   }, [profile?.main_city]);
 
-  // Fetch top 3 nearby restaurants from Google Places
+  // Fetch 3 random nearby restaurants automatically on every refresh
   const { data: nearbyRestos, isLoading: loadingNearby } = useQuery({
     queryKey: ['nearby-restaurants', userLocation?.lat, userLocation?.lng],
     queryFn: async () => {
-      if (!userLocation || !API_KEY) return [];
-      
-      const response = await fetch(
-        `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${userLocation.lat},${userLocation.lng}&radius=20000&type=restaurant&rankby=prominence&language=fr&key=${API_KEY}`
-      );
-      const data = await response.json();
-      if (!data.results) return [];
+      let results: any[] = [];
 
-      const sorted = data.results
-        .filter((r: any) => r.rating && r.rating >= 4.0 && r.user_ratings_total >= 10)
-        .sort((a: any, b: any) => b.rating - a.rating)
-        .slice(0, 3);
+      if (userLocation && API_KEY) {
+        try {
+          const response = await fetch(
+            `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${userLocation.lat},${userLocation.lng}&radius=20000&type=restaurant&language=fr&key=${API_KEY}`
+          );
+          const data = await response.json();
+          if (data.results && data.results.length > 0) {
+            const candidates = data.results.filter((r: any) => r.rating && r.rating >= 3.5);
+            const sourceList = candidates.length >= 3 ? candidates : data.results;
+            
+            // Randomly shuffle to display 3 random restaurants every time!
+            const shuffled = [...sourceList].sort(() => Math.random() - 0.5).slice(0, 3);
+            
+            results = shuffled.map((r: any) => ({
+              place_id: r.place_id,
+              name: r.name,
+              rating: r.rating,
+              priceLevel: r.price_level || 2,
+              photoUrl: r.photos?.[0]?.photo_reference
+                ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${r.photos[0].photo_reference}&key=${API_KEY}`
+                : null,
+            }));
+          }
+        } catch (e) {
+          console.error("Error fetching nearby places:", e);
+        }
+      }
 
-      return sorted.map((r: any) => ({
-        place_id: r.place_id,
-        name: r.name,
-        rating: r.rating,
-        priceLevel: r.price_level || 2,
-        photoUrl: r.photos?.[0]?.photo_reference
-          ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${r.photos[0].photo_reference}&key=${API_KEY}`
-          : null,
-      }));
+      // Fallback: If Google Places has no results or no location, pick 3 random restaurants from Supabase DB
+      if (results.length === 0) {
+        const { data: dbRestos } = await supabase
+          .from('restaurants')
+          .select('*')
+          .limit(20);
+
+        if (dbRestos && dbRestos.length > 0) {
+          const shuffledDb = [...dbRestos].sort(() => Math.random() - 0.5).slice(0, 3);
+          results = shuffledDb.map((r: any) => ({
+            place_id: r.google_place_id || r.id,
+            name: r.name,
+            rating: Number(r.average_rating) || 4.5,
+            priceLevel: r.price_level || 2,
+            photoUrl: r.photo_url || null,
+          }));
+        }
+      }
+
+      return results;
     },
-    enabled: !!userLocation,
   });
 
   // Fetch recent community activity

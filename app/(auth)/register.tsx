@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, SafeAreaView, ActivityIndicator, LogBox } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, LogBox } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 LogBox.ignoreLogs(['VirtualizedLists should never be nested']);
 import { Link, router } from 'expo-router';

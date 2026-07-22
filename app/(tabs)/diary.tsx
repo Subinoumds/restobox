@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, SectionList, ActivityIndicator, Text, TouchableOpacity, ScrollView, Modal, SafeAreaView, Dimensions, Alert } from 'react-native';
+import { View, StyleSheet, SectionList, ActivityIndicator, Text, TouchableOpacity, ScrollView, Modal, Dimensions, Alert } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Colors, Spacing, Fonts, FontSizes, BorderRadius, Shadows, ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

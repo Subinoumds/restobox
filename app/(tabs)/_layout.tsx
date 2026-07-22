@@ -38,8 +38,13 @@ function TabBarIcon(props: {
   );
 }
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 export default function TabLayout() {
   const { session, loading } = useAuth();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 16);
+  const tabHeight = 60 + bottomInset;
 
   if (loading) {
     return (
@@ -67,9 +72,9 @@ export default function TabLayout() {
           backgroundColor: ScrapbookColors.card,
           borderTopColor: ScrapbookColors.ink,
           borderTopWidth: 3,
-          height: Platform.OS === 'ios' ? 88 : 74,
-          paddingTop: 12,
-          paddingBottom: Platform.OS === 'ios' ? 16 : 8,
+          height: tabHeight,
+          paddingTop: 10,
+          paddingBottom: bottomInset,
           elevation: 10,
         },
         headerStyle: {

@@ -184,8 +184,6 @@ export default function DiaryScreen() {
               photosToShow = item.food_photos;
             } else if (item.food_photo_url) {
               photosToShow = [item.food_photo_url];
-            } else if (restaurantData?.photo_url) {
-              photosToShow = [restaurantData.photo_url];
             }
 
             const dateObj = new Date(item.created_at);
@@ -204,9 +202,14 @@ export default function DiaryScreen() {
                 <View style={styles.card}>
                   <View style={styles.cardTop}>
                     <Text style={styles.restoName} numberOfLines={2}>{restaurantName}</Text>
-                    <View style={[styles.status, item.status === 'validé' ? styles.statusValid : styles.statusPending]}>
-                      <Text style={[styles.statusText, item.status === 'validé' && styles.statusTextValid]}>
-                        {item.status === 'validé' ? 'Validé' : 'En attente'}
+                    <View style={[
+                      styles.status, 
+                      item.status === 'valide' && styles.statusValid,
+                      item.status === 'en_attente' && styles.statusPending,
+                      item.status === 'rejete' && styles.statusRejected,
+                    ]}>
+                      <Text style={[styles.statusText, (item.status === 'valide' || item.status === 'rejete') && styles.statusTextValid]}>
+                        {item.status === 'valide' ? 'Validé' : item.status === 'rejete' ? 'Rejeté' : 'En attente'}
                       </Text>
                     </View>
                   </View>
@@ -451,6 +454,9 @@ const styles = StyleSheet.create({
     backgroundColor: ScrapbookColors.sunflower,
   },
   statusValid: {
+    backgroundColor: ScrapbookColors.teal,
+  },
+  statusRejected: {
     backgroundColor: ScrapbookColors.coral,
   },
   statusText: {

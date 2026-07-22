@@ -380,6 +380,21 @@ export default function ProfileScreen() {
         {/* Section: Autres */}
         <Text style={styles.sectionLabel}>Autres</Text>
         <View style={styles.listcard}>
+          <TouchableOpacity 
+            style={styles.listrow} 
+            onPress={() => Linking.openURL('mailto:subtrack@outlook.fr?subject=Contact%20Miamboxd')} 
+            activeOpacity={0.7}
+          >
+            <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.coral }]}>
+              <MaterialIcons name="mail-outline" size={16} color="#FFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Nous contacter ?</Text>
+              <Text style={styles.rowSub}>subtrack@outlook.fr</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
+          </TouchableOpacity>
+
           <TouchableOpacity style={styles.listrow} onPress={() => setShowGradesModal(true)} activeOpacity={0.7}>
             <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.sunflower }]}>
               <MaterialIcons name="star" size={16} color={ScrapbookColors.ink} />

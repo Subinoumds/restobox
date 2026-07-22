@@ -13,7 +13,8 @@
       "infoPlist": {
         "NSCameraUsageDescription": "Miamboxd nécessite l'accès à l'appareil photo pour vous permettre de photographier vos tickets de caisse et vos plats.",
         "NSPhotoLibraryUsageDescription": "Miamboxd nécessite l'accès à votre galerie pour ajouter des photos à vos avis.",
-        "NSLocationWhenInUseUsageDescription": "Miamboxd utilise votre position pour vous proposer les meilleurs restaurants autour de vous."
+        "NSLocationWhenInUseUsageDescription": "Miamboxd utilise votre position pour vous proposer les meilleurs restaurants autour de vous.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {

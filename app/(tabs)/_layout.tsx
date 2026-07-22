@@ -83,7 +83,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="explore"
         options={{
-          title: 'Explorer',
+          headerShown: false,
+          title: 'Carte',
           tabBarLabel: 'Carte',
           tabBarIcon: ({ color }) => <TabBarIcon name="map" color={color as string} />,
         }}

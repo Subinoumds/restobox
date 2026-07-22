@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, SafeAreaView } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../../constants/Colors';
-import { RankingRow } from '../../components/RankingRow';
+import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import * as Location from 'expo-location';
+import { Image } from 'expo-image';
 
 type RankingTab = 'restos' | 'mangeurs';
 type ScopeTab = 'city' | 'national';
@@ -103,241 +103,539 @@ export default function RankingsScreen() {
   const currentData = activeRankingTab === 'restos' ? restosRanking : mangeursRanking;
   const isEmpty = !isLoading && (!currentData || currentData.length === 0);
 
+  // Helper for rendering top podium item
+  const renderPodiumStep = (item: any, rank: number, photoHeight: number) => {
+    if (!item) return <View style={styles.step} />;
+
+    const name = activeRankingTab === 'restos' ? (item.name || 'Restaurant') : (item.pseudo || 'Mangeur');
+    const photoUrl = activeRankingTab === 'restos' ? item.photo_url : item.avatar_url;
+
+    let medalBg = '#FFD700'; // Gold
+    let medalBorder = '#B8860B';
+    let medalTextColor = '#2E1E00';
+    let label = '🥇 #1';
+
+    if (rank === 1) {
+      medalBg = '#FFD700';
+      medalBorder = '#B8860B';
+      medalTextColor = '#2E1E00';
+      label = '🥇 #1';
+    } else if (rank === 2) {
+      medalBg = '#D1D5DB';
+      medalBorder = '#8A95A5';
+      medalTextColor = '#1F2937';
+      label = '🥈 #2';
+    } else if (rank === 3) {
+      medalBg = '#E09F67';
+      medalBorder = '#B86B35';
+      medalTextColor = '#3B1800';
+      label = '🥉 #3';
+    }
+
+    const handlePress = () => {
+      if (activeRankingTab === 'restos' && item.google_place_id) {
+        router.push(`/restaurant/${item.google_place_id}`);
+      } else if (activeRankingTab === 'mangeurs' && item.user_id) {
+        router.push(`/user/${item.user_id}`);
+      }
+    };
+
+    return (
+      <TouchableOpacity style={styles.step} activeOpacity={0.8} onPress={handlePress}>
+        <View style={[styles.stepPhoto, { height: photoHeight, borderColor: medalBorder, borderWidth: 3 }]}>
+          {photoUrl ? (
+            <Image source={{ uri: photoUrl }} style={styles.stepPhotoImg} contentFit="cover" />
+          ) : (
+            <View style={[styles.stepPhotoFallback, { backgroundColor: medalBg }]}>
+              <Text style={[styles.stepPhotoFallbackText, { color: medalTextColor }]}>{name.charAt(0).toUpperCase()}</Text>
+            </View>
+          )}
+        </View>
+        <View style={[styles.stepBase, { borderColor: medalBorder, borderWidth: 3 }]}>
+          <View style={[styles.medalBadge, { backgroundColor: medalBg, borderColor: medalBorder }]}>
+            <Text style={[styles.medalBadgeText, { color: medalTextColor }]}>{label}</Text>
+          </View>
+          <Text style={styles.stepName} numberOfLines={2}>{name}</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   return (
-    <ScrollView 
-      style={styles.container}
-      contentContainerStyle={styles.scrollContent}
-      refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} colors={[Colors.primary]} />}
-    >
-      {/* Tabs: Restos / Mangeurs */}
-      <View style={styles.tabContainer}>
-        <View style={styles.tabSegmentedControl}>
-          <TouchableOpacity 
-            style={[styles.tab, activeRankingTab === 'restos' && styles.activeTab]}
-            onPress={() => setActiveRankingTab('restos')}
-          >
-            <MaterialIcons name="restaurant" size={16} color={activeRankingTab === 'restos' ? Colors.primary : Colors.onSurfaceVariant} />
-            <Text style={[styles.tabText, activeRankingTab === 'restos' && styles.activeTabText]}>Restos</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={[styles.tab, activeRankingTab === 'mangeurs' && styles.activeTab]}
-            onPress={() => setActiveRankingTab('mangeurs')}
-          >
-            <MaterialIcons name="people" size={16} color={activeRankingTab === 'mangeurs' ? Colors.primary : Colors.onSurfaceVariant} />
-            <Text style={[styles.tabText, activeRankingTab === 'mangeurs' && styles.activeTabText]}>Mangeurs</Text>
-          </TouchableOpacity>
-        </View>
+    <SafeAreaView style={styles.device}>
+      {/* Topbar */}
+      <View style={styles.topbar}>
+        <Text style={styles.wordmark}>Classements</Text>
       </View>
 
-      {/* Scope: Ville / National */}
-      <View style={styles.scopeContainer}>
+      {/* Segment: Restos / Mangeurs */}
+      <View style={styles.segment}>
+        <TouchableOpacity 
+          style={[styles.segBtn, activeRankingTab === 'restos' && styles.segBtnActive]}
+          onPress={() => setActiveRankingTab('restos')}
+          activeOpacity={0.8}
+        >
+          <MaterialIcons 
+            name="restaurant" 
+            size={16} 
+            color={activeRankingTab === 'restos' ? '#FFF' : ScrapbookColors.ink} 
+          />
+          <Text style={[styles.segBtnText, activeRankingTab === 'restos' && styles.segBtnTextActive]}>Restos</Text>
+        </TouchableOpacity>
+        <TouchableOpacity 
+          style={[styles.segBtn, activeRankingTab === 'mangeurs' && styles.segBtnActive]}
+          onPress={() => setActiveRankingTab('mangeurs')}
+          activeOpacity={0.8}
+        >
+          <MaterialIcons 
+            name="group" 
+            size={16} 
+            color={activeRankingTab === 'mangeurs' ? '#FFF' : ScrapbookColors.ink} 
+          />
+          <Text style={[styles.segBtnText, activeRankingTab === 'mangeurs' && styles.segBtnTextActive]}>Mangeurs</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Chips row: Scope Local / National */}
+      <View style={styles.chipsrow}>
         <TouchableOpacity
-          style={[styles.scopeChip, activeScopeTab === 'city' && styles.scopeChipActive]}
+          style={[styles.locchip, activeScopeTab === 'city' && styles.locchipActive]}
           onPress={() => setActiveScopeTab('city')}
+          activeOpacity={0.8}
         >
-          <MaterialIcons name="location-city" size={14} color={activeScopeTab === 'city' ? Colors.onPrimary : Colors.onSurfaceVariant} />
-          <Text style={[styles.scopeText, activeScopeTab === 'city' && styles.scopeTextActive]}>{currentCity}</Text>
+          <MaterialIcons name="location-city" size={14} color={ScrapbookColors.ink} />
+          <Text style={styles.locchipText}>{currentCity}</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.scopeChip, activeScopeTab === 'national' && styles.scopeChipActive]}
+          style={[styles.locchip, activeScopeTab === 'national' && styles.locchipActive]}
           onPress={() => setActiveScopeTab('national')}
+          activeOpacity={0.8}
         >
-          <MaterialIcons name="public" size={14} color={activeScopeTab === 'national' ? Colors.onPrimary : Colors.onSurfaceVariant} />
-          <Text style={[styles.scopeText, activeScopeTab === 'national' && styles.scopeTextActive]}>National</Text>
+          <MaterialIcons name="public" size={14} color={ScrapbookColors.ink} />
+          <Text style={styles.locchipText}>National</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Reward Banner */}
-      {activeRankingTab === 'mangeurs' && activeScopeTab === 'national' && (
-        <View style={styles.rewardBanner}>
-          <MaterialIcons name="emoji-events" size={24} color="#F59E0B" />
-          <Text style={styles.rewardBannerText}>
-            Le <Text style={{ fontFamily: Fonts.bodyBold }}>#1 National</Text> remporte <Text style={{ fontFamily: Fonts.bodyBold }}>100 €</Text> de bons chaque mois !
-          </Text>
-        </View>
-      )}
-
-      {/* Content */}
-      <View style={styles.listContainer}>
+      <ScrollView 
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={ScrapbookColors.ink} />}
+      >
         {isLoading ? (
-          <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: Spacing.xl * 2 }} />
+          <ActivityIndicator size="large" color={ScrapbookColors.ink} style={{ marginTop: 40 }} />
         ) : isEmpty ? (
-          <View style={styles.emptyState}>
+          <View style={styles.empty}>
             <MaterialIcons 
-              name={activeRankingTab === 'restos' ? 'restaurant' : 'emoji-people'} 
-              size={56} 
-              color={Colors.onSurfaceVariant} 
+              name={activeRankingTab === 'restos' ? 'restaurant' : 'group'} 
+              size={44} 
+              color={ScrapbookColors.ink} 
+              style={{ opacity: 0.6 }} 
             />
             <Text style={styles.emptyTitle}>
-              {activeRankingTab === 'restos' 
-                ? 'Aucun restaurant classé' 
-                : 'Pas de mangeurs pour le moment'}
+              {activeRankingTab === 'restos' ? 'Aucun resto classé' : 'Pas de mangeurs pour le moment'}
             </Text>
-            <Text style={styles.emptySubtext}>
+            <Text style={styles.emptySub}>
               {activeRankingTab === 'restos'
                 ? activeScopeTab === 'city'
-                  ? `Aucune donnée disponible à ${currentCity}. Les restaurants ont besoin d'au moins 3 avis pour apparaître.`
-                  : 'Le classement national est encore vide. Soyez le premier à noter vos restaurants favoris !'
+                  ? `Pas encore assez d'avis validés à ${currentCity}.\nIl faut au moins 3 avis pour qu'un resto apparaisse ici.`
+                  : 'Le classement national est encore vide.\nSoyez le premier à noter vos restaurants favoris !'
                 : activeScopeTab === 'city'
-                  ? `Aucun mangeur classé à ${currentCity}. Laissez un avis pour prendre la première place !`
-                  : 'Le classement national est encore vide. Soyez le premier à partager vos découvertes !'}
+                  ? `Aucune donnée disponible à ${currentCity}.\nSois la première à valider une visite ici !`
+                  : 'Le classement national est encore vide.\nSoyez le premier à partager vos découvertes !'}
             </Text>
           </View>
-        ) : activeRankingTab === 'restos' ? (
-          restosRanking?.map((item: any, index: number) => (
-            <RankingRow
-              key={item.id}
-              rank={index + 1}
-              restaurantName={item.name}
-              avatarUrl={item.photo_url}
-              score={Number(item.avg_rating).toFixed(1)}
-              reviewCount={item.review_count || item.validated_review_count}
-              subtext={item.city}
-              onPress={() => {
-                if (item.google_place_id) {
-                  router.push(`/restaurant/${item.google_place_id}`);
-                }
-              }}
-            />
-          ))
         ) : (
-          mangeursRanking?.map((item: any, index: number) => {
-            const score = activeScopeTab === 'national' 
-              ? item.total_distinct_restaurants 
-              : item.distinct_restaurants;
-            
-            return (
-              <RankingRow
-                key={(item.user_id || index) + '-' + index}
-                rank={index + 1}
-                userName={item.pseudo}
-                avatarUrl={item.avatar_url}
-                score={score}
-                subtext="Restos uniques validés"
-                onPress={() => {
-                  if (item.user_id) {
-                    router.push(`/user/${item.user_id}`);
-                  }
-                }}
-              />
-            );
-          })
+          <>
+            {/* Voucher for Mangeurs + National */}
+            {activeRankingTab === 'mangeurs' && activeScopeTab === 'national' && (
+              <View style={styles.voucher}>
+                <Text style={styles.voucherLabel}>Billet gagnant · Juillet</Text>
+                <Text style={styles.voucherTitle}>
+                  {currentData && currentData.length > 0
+                    ? `${currentData[0]?.pseudo || 'Le #1'} — ${currentData[0]?.total_distinct_restaurants || 0} restos ce mois-ci`
+                    : '100 € de bons repas chaque mois !'}
+                </Text>
+                <Text style={styles.voucherSub}>Remporte un repas offert</Text>
+                <View style={styles.voucherTag}>
+                  <Text style={styles.voucherTagText}>N° 000214</Text>
+                  <Text style={styles.voucherTagText}>Valable 30 jours</Text>
+                </View>
+              </View>
+            )}
+
+            {/* Section label */}
+            <Text style={styles.sectionLabel}>
+              {activeRankingTab === 'restos'
+                ? `Top restos — ${activeScopeTab === 'city' ? currentCity : 'National'}`
+                : `Plus gros mangeurs — ${activeScopeTab === 'city' ? currentCity : 'National'}`}
+            </Text>
+
+            {/* Podium for Top 3 */}
+            {currentData && currentData.length > 0 && (
+              <View style={styles.podium}>
+                {renderPodiumStep(currentData[1], 2, 60)}
+                {renderPodiumStep(currentData[0], 1, 82)}
+                {renderPodiumStep(currentData[2], 3, 46)}
+              </View>
+            )}
+
+            {/* Remaining Rankings List (#4+) */}
+            {currentData && currentData.length > 3 && (
+              <View style={styles.listSection}>
+                {currentData.slice(3).map((item: any, idx: number) => {
+                  const rank = idx + 4;
+                  const name = activeRankingTab === 'restos' ? item.name : item.pseudo;
+                  const photoUrl = activeRankingTab === 'restos' ? item.photo_url : item.avatar_url;
+                  const score = activeRankingTab === 'restos' 
+                    ? Number(item.avg_rating).toFixed(1)
+                    : (activeScopeTab === 'national' ? item.total_distinct_restaurants : item.distinct_restaurants);
+
+                  const handlePress = () => {
+                    if (activeRankingTab === 'restos' && item.google_place_id) {
+                      router.push(`/restaurant/${item.google_place_id}`);
+                    } else if (activeRankingTab === 'mangeurs' && item.user_id) {
+                      router.push(`/user/${item.user_id}`);
+                    }
+                  };
+
+                  return (
+                    <TouchableOpacity 
+                      key={item.id || item.user_id || idx} 
+                      style={styles.leadRow}
+                      onPress={handlePress}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.leadRank}>{rank}</Text>
+                      <View style={styles.leadAvatar}>
+                        {photoUrl ? (
+                          <Image source={{ uri: photoUrl }} style={styles.leadAvatarImg} contentFit="cover" />
+                        ) : (
+                          <Text style={styles.leadAvatarInitial}>{(name || '?').charAt(0).toUpperCase()}</Text>
+                        )}
+                      </View>
+                      <Text style={styles.leadName} numberOfLines={1}>{name}</Text>
+                      <View style={styles.leadCount}>
+                        <Text style={styles.leadCountText}>{score}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </>
         )}
-        <View style={{ height: Spacing.xl * 2 }} />
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  device: {
     flex: 1,
-    backgroundColor: Colors.surfaceCream,
+    backgroundColor: ScrapbookColors.kraft,
   },
-  scrollContent: {
-    paddingTop: 100,
-    paddingBottom: 100,
+  topbar: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 8,
+    position: 'relative',
+    zIndex: 2,
   },
-  tabContainer: {
-    paddingHorizontal: Spacing.containerMargin,
-    marginBottom: Spacing.md,
+  wordmark: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 24,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
   },
-  tabSegmentedControl: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surfaceContainer,
-    borderRadius: BorderRadius.full,
+  segment: {
+    marginHorizontal: 20,
+    marginTop: 14,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 16,
     padding: 4,
+    flexDirection: 'row',
+    gap: 4,
+    zIndex: 2,
   },
-  tab: {
+  segBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 7,
     paddingVertical: 10,
-    borderRadius: BorderRadius.full,
+    paddingHorizontal: 6,
+    borderRadius: 12,
   },
-  activeTab: {
-    backgroundColor: Colors.surfaceContainerLowest,
-    ...Shadows.card,
+  segBtnActive: {
+    backgroundColor: ScrapbookColors.coral,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 3,
   },
-  tabText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
+  segBtnText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
+    opacity: 0.55,
   },
-  activeTabText: {
-    color: Colors.primary,
+  segBtnTextActive: {
+    color: '#FFF',
+    opacity: 1,
   },
-  scopeContainer: {
+  chipsrow: {
     flexDirection: 'row',
-    paddingHorizontal: Spacing.containerMargin,
-    gap: Spacing.sm,
-    marginBottom: Spacing.lg,
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 6,
+    zIndex: 2,
   },
-  scopeChip: {
+  locchip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: Spacing.md,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 20,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
-  scopeChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+  locchipActive: {
+    backgroundColor: ScrapbookColors.sunflower,
   },
-  scopeText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
+  locchipText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 11.5,
+    color: ScrapbookColors.ink,
   },
-  scopeTextActive: {
-    color: Colors.onPrimary,
+  scroll: {
+    flex: 1,
+    zIndex: 2,
   },
-  rewardBanner: {
+  scrollContent: {
+    paddingTop: 6,
+    paddingBottom: 120,
+  },
+  voucher: {
+    marginHorizontal: 20,
+    marginTop: 14,
+    marginBottom: 6,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.coral,
+    borderStyle: 'dashed',
+    borderRadius: 14,
+    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  voucherLabel: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 10,
+    letterSpacing: 1,
+    color: ScrapbookColors.coral,
+    textTransform: 'uppercase',
+  },
+  voucherTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 16,
+    color: ScrapbookColors.ink,
+    marginTop: 5,
+    marginBottom: 2,
+  },
+  voucherSub: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
+    opacity: 0.7,
+  },
+  voucherTag: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingTop: 9,
+    marginTop: 9,
+    borderTopWidth: 1.5,
+    borderTopColor: ScrapbookColors.coral,
+    borderStyle: 'dashed',
+  },
+  voucherTagText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 10,
+    color: ScrapbookColors.ink,
+    opacity: 0.6,
+  },
+  sectionLabel: {
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 20,
+    color: ScrapbookColors.ink,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 8,
+  },
+  podium: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+  },
+  step: {
+    flex: 1,
+    alignItems: 'stretch',
+  },
+  stepPhoto: {
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    backgroundColor: ScrapbookColors.coral,
+    overflow: 'hidden',
+  },
+  stepPhotoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  stepPhotoFallback: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: ScrapbookColors.coral,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepPhotoFallbackText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 18,
+    color: '#FFF',
+  },
+  stepBase: {
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderTopWidth: 0,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+  },
+  medalBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    marginBottom: 2,
+  },
+  medalBadgeText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 10.5,
+  },
+  stepRank: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 12,
+    color: ScrapbookColors.coral,
+  },
+  stepName: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 11.5,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
+    marginTop: 1,
+  },
+  listSection: {
+    marginTop: 6,
+  },
+  leadRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFBEB',
-    marginHorizontal: Spacing.containerMargin,
-    marginBottom: Spacing.lg,
-    padding: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: '#FEF3C7',
-    gap: Spacing.sm,
+    gap: 12,
+    marginHorizontal: 20,
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1.5,
+    borderBottomColor: 'rgba(36, 28, 20, 0.25)',
+    borderStyle: 'dashed',
   },
-  rewardBannerText: {
-    flex: 1,
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: '#B45309',
-    lineHeight: 20,
+  leadRank: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
+    width: 22,
+    opacity: 0.6,
   },
-  listContainer: {
-    paddingHorizontal: Spacing.containerMargin,
-  },
-  emptyState: {
+  leadAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: ScrapbookColors.cobalt,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
     alignItems: 'center',
-    paddingVertical: Spacing.xl * 3,
-    paddingHorizontal: Spacing.xl,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  leadAvatarImg: {
+    width: '100%',
+    height: '100%',
+  },
+  leadAvatarInitial: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 12,
+    color: '#FFF',
+  },
+  leadName: {
+    flex: 1,
+    fontFamily: ScrapbookFonts.workSansBold,
+    fontSize: 13.5,
+    color: ScrapbookColors.ink,
+  },
+  leadCount: {
+    backgroundColor: ScrapbookColors.ink,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  leadCountText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 12,
+    color: '#FFF',
+  },
+  empty: {
+    marginHorizontal: 20,
+    marginTop: 40,
+    padding: 30,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderStyle: 'dashed',
+    borderRadius: 16,
+    alignItems: 'center',
   },
   emptyTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.titleLg.fontSize,
-    color: Colors.onSurface,
-    marginTop: Spacing.lg,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 18,
+    color: ScrapbookColors.ink,
+    marginTop: 10,
     textAlign: 'center',
   },
-  emptySubtext: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
-    marginTop: Spacing.sm,
+  emptySub: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12.5,
+    color: ScrapbookColors.ink,
+    opacity: 0.65,
     textAlign: 'center',
-    lineHeight: 22,
+    marginTop: 8,
+    lineHeight: 18,
   },
 });

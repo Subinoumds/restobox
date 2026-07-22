@@ -114,6 +114,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="rankings"
         options={{
+          headerShown: false,
           title: 'Classements',
           tabBarIcon: ({ color, focused }) => <TabBarIcon name="leaderboard" color={color} focused={focused} label="Classements" />,
         }}

@@ -45,7 +45,7 @@ export default function LoginScreen() {
             <View style={styles.logoBadge}>
               <Text style={{ fontSize: 32 }}>🍽️</Text>
             </View>
-            <Text style={styles.title}>GastroLog</Text>
+            <Text style={styles.title}>Miamboxd</Text>
             <Text style={styles.subtitle}>Le carnet de bord de vos expériences culinaires.</Text>
           </View>
 

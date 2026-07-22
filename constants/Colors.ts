@@ -1,4 +1,4 @@
-// GastroLog Design Tokens — extracted from the HTML mockups
+// Miamboxd Design Tokens — extracted from the HTML mockups
 // Material Design 3 inspired color palette
 
 export const Colors = {

@@ -1,5 +1,5 @@
 -- ============================================================
--- GastroLog — Supabase Database Schema
+-- Miamboxd — Supabase Database Schema
 -- "Letterboxd des restos" — MVP V1
 -- ============================================================
 

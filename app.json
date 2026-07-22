@@ -1,22 +1,36 @@
 {
   "expo": {
     "name": "Miamboxd",
-    "slug": "Restobox",
+    "slug": "miamboxd",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "restobox",
-    "userInterfaceStyle": "automatic",
+    "scheme": "miamboxd",
+    "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.miamboxd.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Miamboxd nécessite l'accès à l'appareil photo pour vous permettre de photographier vos tickets de caisse et vos plats.",
+        "NSPhotoLibraryUsageDescription": "Miamboxd nécessite l'accès à votre galerie pour ajouter des photos à vos avis.",
+        "NSLocationWhenInUseUsageDescription": "Miamboxd utilise votre position pour vous proposer les meilleurs restaurants autour de vous."
+      }
     },
     "android": {
+      "package": "com.miamboxd.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#C9A876",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
+      "permissions": [
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -31,7 +45,19 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#C9A876"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Miamboxd nécessite l'accès à vos photos pour uploader vos tickets de caisse et photos de plats."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Miamboxd utilise votre position pour vous afficher les restaurants autour de vous."
         }
       ]
     ],

@@ -73,7 +73,7 @@ export default function RegisterScreen() {
             <View style={styles.logoBadge}>
               <Text style={{ fontSize: 32 }}>✍️</Text>
             </View>
-            <Text style={styles.title}>Rejoindre GastroLog</Text>
+            <Text style={styles.title}>Rejoindre Miamboxd</Text>
             <Text style={styles.subtitle}>Créez votre profil pour commencer à noter vos restaurants.</Text>
           </View>
 

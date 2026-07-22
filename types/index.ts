@@ -1,4 +1,4 @@
-// TypeScript types for GastroLog
+// TypeScript types for Miamboxd
 
 export type VisibilityMode = 'public' | 'anonyme';
 export type VisitStatus = 'en_attente' | 'valide' | 'rejete';

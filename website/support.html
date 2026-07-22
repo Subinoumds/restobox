@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assistance & Contact — Miamboxd</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --kraft: #FBF3E1;
+      --ink: #241C14;
+      --coral: #FF5A4E;
+      --sunflower: #FFC93C;
+      --cobalt: #2452C7;
+      --card-bg: #FFFDF7;
+      --shadow: 5px 6px 0px #241C14;
+      --shadow-sm: 3px 4px 0px #241C14;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--kraft);
+      color: var(--ink);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      line-height: 1.7;
+      padding: 24px;
+    }
+
+    header {
+      max-width: 900px;
+      margin: 0 auto 40px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .logo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--sunflower);
+      border: 3px solid var(--ink);
+      border-radius: 50px;
+      padding: 10px 22px;
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-weight: 800;
+      font-size: 20px;
+      box-shadow: var(--shadow-sm);
+      text-decoration: none;
+      color: var(--ink);
+    }
+
+    .container {
+      max-width: 700px;
+      margin: 0 auto;
+      background: var(--card-bg);
+      border: 3px solid var(--ink);
+      border-radius: 24px;
+      padding: 40px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+
+    h1 {
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-size: 36px;
+      font-weight: 800;
+      margin-bottom: 16px;
+    }
+
+    p { margin-bottom: 24px; opacity: 0.9; font-size: 16px; }
+
+    .email-box {
+      background: var(--sunflower);
+      border: 2.5px solid var(--ink);
+      border-radius: 16px;
+      padding: 20px;
+      display: inline-block;
+      margin: 20px 0 30px 0;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .email-link {
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .btn-cta {
+      background: var(--coral);
+      color: #fff;
+      border: 2.5px solid var(--ink);
+      border-radius: 14px;
+      padding: 14px 28px;
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-weight: 800;
+      font-size: 16px;
+      text-decoration: none;
+      box-shadow: var(--shadow-sm);
+      display: inline-block;
+    }
+
+    footer {
+      max-width: 900px;
+      margin: 40px auto 0 auto;
+      text-align: center;
+      font-size: 14px;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <a href="index.html" class="logo-badge">🍽️ Miamboxd</a>
+    <a href="index.html" style="text-decoration:none; color:var(--ink); font-weight:700;">← Retour au site</a>
+  </header>
+
+  <div class="container">
+    <h1>Besoin d'aide ou une question ? 📬</h1>
+    <p>Notre équipe est à votre écoute ! Que ce soit pour signaler un problème, nous proposer des suggestions ou poser une question sur votre compte Miamboxd :</p>
+
+    <div class="email-box">
+      <a href="mailto:subtrack@outlook.fr?subject=Contact%20Miamboxd" class="email-link">📧 subtrack@outlook.fr</a>
+    </div>
+
+    <div>
+      <a href="mailto:subtrack@outlook.fr?subject=Contact%20Miamboxd" class="btn-cta">Envoyer un e-mail direct →</a>
+    </div>
+  </div>
+
+  <footer>
+    © 2026 Miamboxd. Tous droits réservés.
+  </footer>
+
+</body>
+</html>

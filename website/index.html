@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miamboxd — Le carnet de bord gourmet de vos restaurants</title>
+  <meta name="description" content="Gardez une trace de tous les restaurants que vous visitez, partagez vos meilleures pépites et découvrez les recommandations de vrais épicuriens.">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Caveat:wght@700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --kraft: #FBF3E1;
+      --ink: #241C14;
+      --coral: #FF5A4E;
+      --sunflower: #FFC93C;
+      --cobalt: #2452C7;
+      --teal: #3E9C8F;
+      --card-bg: #FFFDF7;
+      --shadow: 5px 6px 0px #241C14;
+      --shadow-sm: 3px 4px 0px #241C14;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--kraft);
+      color: var(--ink);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* Header / Nav */
+    header {
+      padding: 24px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .logo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--sunflower);
+      border: 3px solid var(--ink);
+      border-radius: 50px;
+      padding: 10px 22px;
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-weight: 800;
+      font-size: 22px;
+      box-shadow: var(--shadow-sm);
+      transform: rotate(-1.5deg);
+      text-decoration: none;
+      color: var(--ink);
+    }
+
+    nav {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+    }
+
+    nav a {
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 15px;
+      transition: color 0.2s;
+    }
+
+    nav a:hover {
+      color: var(--coral);
+    }
+
+    .btn-cta {
+      background: var(--coral);
+      color: #fff;
+      border: 2.5px solid var(--ink);
+      border-radius: 14px;
+      padding: 12px 24px;
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-weight: 800;
+      font-size: 16px;
+      text-decoration: none;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.15s, box-shadow 0.15s;
+      display: inline-block;
+    }
+
+    .btn-cta:hover {
+      transform: translateY(-2px);
+      box-shadow: 4px 6px 0px #241C14;
+    }
+
+    /* Hero Section */
+    .hero {
+      max-width: 1100px;
+      margin: 60px auto 80px auto;
+      padding: 0 24px;
+      text-align: center;
+      position: relative;
+    }
+
+    .tagline {
+      font-family: 'Caveat', cursive;
+      font-size: 32px;
+      color: var(--coral);
+      transform: rotate(-2deg);
+      margin-bottom: 12px;
+      display: inline-block;
+    }
+
+    h1 {
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-size: clamp(40px, 6vw, 68px);
+      font-weight: 800;
+      line-height: 1.1;
+      margin-bottom: 24px;
+      letter-spacing: -1.5px;
+    }
+
+    .hero p {
+      font-size: 18px;
+      max-width: 680px;
+      margin: 0 auto 36px auto;
+      opacity: 0.88;
+      font-weight: 500;
+    }
+
+    .cta-group {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .btn-secondary {
+      background: var(--card-bg);
+      color: var(--ink);
+      border: 2.5px solid var(--ink);
+      border-radius: 14px;
+      padding: 12px 24px;
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-weight: 800;
+      font-size: 16px;
+      text-decoration: none;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Polaroid Showcase */
+    .showcase {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-top: 60px;
+      flex-wrap: wrap;
+    }
+
+    .polaroid {
+      background: var(--card-bg);
+      border: 3px solid var(--ink);
+      border-radius: 12px;
+      padding: 14px 14px 24px 14px;
+      box-shadow: var(--shadow);
+      width: 260px;
+      text-align: left;
+      transition: transform 0.3s;
+    }
+
+    .polaroid:nth-child(1) { transform: rotate(-4deg); }
+    .polaroid:nth-child(2) { transform: rotate(2deg); margin-top: -20px; }
+    .polaroid:nth-child(3) { transform: rotate(-3deg); }
+
+    .polaroid:hover {
+      transform: scale(1.05) rotate(0deg) !important;
+      z-index: 10;
+    }
+
+    .polaroid-img {
+      width: 100%;
+      height: 200px;
+      background-size: cover;
+      background-position: center;
+      border: 2px solid var(--ink);
+      border-radius: 6px;
+      margin-bottom: 12px;
+    }
+
+    .polaroid-title {
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .polaroid-caption {
+      font-family: 'Caveat', cursive;
+      font-size: 20px;
+      color: var(--ink);
+      opacity: 0.85;
+    }
+
+    /* Features Grid */
+    .features {
+      max-width: 1100px;
+      margin: 100px auto;
+      padding: 0 24px;
+    }
+
+    .section-title {
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-size: 38px;
+      font-weight: 800;
+      text-align: center;
+      margin-bottom: 50px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 30px;
+    }
+
+    .feature-card {
+      background: var(--card-bg);
+      border: 3px solid var(--ink);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: var(--shadow);
+    }
+
+    .feature-icon {
+      font-size: 40px;
+      margin-bottom: 16px;
+      display: inline-block;
+    }
+
+    .feature-card h3 {
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    .feature-card p {
+      opacity: 0.82;
+      font-size: 15px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 3px dashed var(--ink);
+      padding: 40px 24px;
+      text-align: center;
+      max-width: 1100px;
+      margin: 80px auto 0 auto;
+    }
+
+    .footer-links {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a {
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .footer-links a:hover {
+      color: var(--coral);
+    }
+
+    .copy {
+      font-size: 13px;
+      opacity: 0.65;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <a href="index.html" class="logo-badge">
+      🍽️ Miamboxd
+    </a>
+    <nav>
+      <a href="#features">Fonctionnalités</a>
+      <a href="cgu.html">CGU</a>
+      <a href="privacy.html">Confidentialité</a>
+      <a href="support.html" class="btn-cta">Contact</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <div class="tagline">Le Letterboxd de la Food 📖</div>
+    <h1>Le carnet de bord gourmet de vos expériences culinaires</h1>
+    <p>Ne perdez plus jamais l'adresse d'un super bistrot ou le nom de votre plat préféré. Notez vos visites, créez votre journal culinaire et partagez vos pépites avec vos amis.</p>
+
+    <div class="cta-group">
+      <a href="support.html" class="btn-cta">📱 Obtenir l'application</a>
+      <a href="#features" class="btn-secondary">Découvrir les fonctionnalités</a>
+    </div>
+
+    <div class="showcase">
+      <div class="polaroid">
+        <div class="polaroid-img" style="background-image: url('https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=500');"></div>
+        <div class="polaroid-title">Le Petit Cambodge</div>
+        <div class="polaroid-caption">Bobun boeuf incroyable ⭐ 4.8</div>
+      </div>
+
+      <div class="polaroid">
+        <div class="polaroid-img" style="background-image: url('https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=500');"></div>
+        <div class="polaroid-title">Pizzeria Popular</div>
+        <div class="polaroid-caption">Trifola à la truffe 🍕 5.0</div>
+      </div>
+
+      <div class="polaroid">
+        <div class="polaroid-img" style="background-image: url('https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=500');"></div>
+        <div class="polaroid-title">Sushi Room</div>
+        <div class="polaroid-caption">Sashimi saumon frais 🍣 4.5</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <h2 class="section-title">Pourquoi adopter Miamboxd ?</h2>
+
+    <div class="grid">
+      <div class="feature-card">
+        <span class="feature-icon">📸</span>
+        <h3>Carnet de Bord Polaroïd</h3>
+        <p>Gardez une trace visuelle de vos repas avec vos propres photos de plats et vos avis personnalisés classés par date.</p>
+      </div>
+
+      <div class="feature-card">
+        <span class="feature-icon">🧾</span>
+        <h3>Avis Certifiés</h3>
+        <p>Fini les faux avis Google ! Sur Miamboxd, les avis sont vérifiés avec ticket de caisse pour une authenticité maximale.</p>
+      </div>
+
+      <div class="feature-card">
+        <span class="feature-icon">🗺️</span>
+        <h3>Carte des Pépites</h3>
+        <p>Explorez votre ville et trouvez immédiatement les meilleurs restos testés et approuvés par les vrais épicuriens.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="footer-links">
+      <a href="cgu.html">Conditions Générales d'Utilisation</a>
+      <a href="privacy.html">Politique de Confidentialité</a>
+      <a href="support.html">Nous Contacter</a>
+    </div>
+    <div class="copy">
+      © 2026 Miamboxd. Tous droits réservés. — Contact : subtrack@outlook.fr
+    </div>
+  </footer>
+
+</body>
+</html>

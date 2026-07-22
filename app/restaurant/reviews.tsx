@@ -1,15 +1,13 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, SafeAreaView, FlatList, Platform } from 'react-native';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../../constants/Colors';
+import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReviewCard } from '../../components/ReviewCard';
 import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { StarRating } from '../../components/ui/StarRating';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { FlashList } from '@shopify/flash-list';
 import { useAuth } from '../../contexts/AuthContext';
 import { useReviewAction } from '../../hooks/useReviewAction';
 
@@ -23,7 +21,6 @@ const SORT_OPTIONS: { key: SortOption; label: string; icon: string }[] = [
 
 export default function AllReviewsScreen() {
   const { googlePlaceId, restaurantName } = useLocalSearchParams<{ googlePlaceId: string; restaurantName: string }>();
-  const insets = useSafeAreaInsets();
   const { user, blockedIds } = useAuth();
   const { showOptions } = useReviewAction();
   const queryClient = useQueryClient();
@@ -137,14 +134,14 @@ export default function AllReviewsScreen() {
       <View style={styles.statsCard}>
         <View style={styles.statsLeft}>
           <Text style={styles.statsBigNumber}>{avg.toFixed(1)}</Text>
-          <StarRating rating={avg} size={20} />
+          <StarRating rating={avg} size={16} />
           <Text style={styles.statsSubtext}>{count} avis</Text>
         </View>
         <View style={styles.statsRight}>
           {[5, 4, 3, 2, 1].map((star) => (
             <View key={star} style={styles.distributionRow}>
               <Text style={styles.distributionLabel}>{star}</Text>
-              <MaterialIcons name="star" size={12} color={Colors.star} />
+              <MaterialIcons name="star" size={12} color={ScrapbookColors.sunflower} />
               <View style={styles.distributionBarBg}>
                 <View
                   style={[
@@ -172,11 +169,12 @@ export default function AllReviewsScreen() {
               key={opt.key}
               style={[styles.sortChip, sortBy === opt.key && styles.sortChipActive]}
               onPress={() => setSortBy(opt.key)}
+              activeOpacity={0.8}
             >
               <MaterialIcons
                 name={opt.icon as any}
                 size={14}
-                color={sortBy === opt.key ? Colors.onPrimary : Colors.onSurfaceVariant}
+                color={sortBy === opt.key ? '#FFF' : ScrapbookColors.ink}
               />
               <Text style={[styles.sortChipText, sortBy === opt.key && styles.sortChipTextActive]}>
                 {opt.label}
@@ -193,6 +191,7 @@ export default function AllReviewsScreen() {
             key={vis}
             style={[styles.filterChip, filterVisibility === vis && styles.filterChipActive]}
             onPress={() => setFilterVisibility(vis)}
+            activeOpacity={0.8}
           >
             <Text style={[styles.filterChipText, filterVisibility === vis && styles.filterChipTextActive]}>
               {vis === 'all' ? 'Tous' : vis === 'public' ? 'Publics' : 'Anonymes'}
@@ -217,46 +216,44 @@ export default function AllReviewsScreen() {
     return arr;
   }, [avg, isLoading, reviews, blockedIds]);
 
-  const stickyIndex = avg != null ? 1 : 0;
-
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
       {/* Header */}
-      <View style={[styles.header, { paddingTop: Math.max(insets.top + 10, 50) }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-          <MaterialIcons name="arrow-back" size={24} color={Colors.primary} />
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.8}>
+          <MaterialIcons name="arrow-back" size={20} color={ScrapbookColors.ink} />
         </TouchableOpacity>
         <View style={styles.headerTextContainer}>
           <Text style={styles.headerTitle} numberOfLines={1}>{restaurantName}</Text>
           <Text style={styles.headerSubtitle}>{count} avis Restobox</Text>
         </View>
+        <View style={{ width: 36 }} />
       </View>
 
       {/* Reviews List */}
       <View style={{ flex: 1 }}>
-        <FlashList
+        <FlatList
           ref={listRef}
           data={listData}
-          stickyHeaderIndices={[stickyIndex]}
-          getItemType={(item: any) => item.type}
           keyExtractor={(item: any) => item.id}
           contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             !isLoading ? (
               <View style={styles.emptyState}>
-                <MaterialIcons name="rate-review" size={48} color={Colors.onSurfaceVariant} />
+                <MaterialIcons name="rate-review" size={44} color={ScrapbookColors.ink} style={{ opacity: 0.6 }} />
                 <Text style={styles.emptyText}>Aucun avis trouvé</Text>
                 <Text style={styles.emptySubtext}>Changez vos filtres ou soyez le premier à donner votre avis !</Text>
               </View>
             ) : null
           }
-          renderItem={({ item }: { item: any }) => {
+          renderItem={({ item, index }: { item: any; index: number }) => {
             if (item.type === 'stats') return renderStatsCard();
             if (item.type === 'filters') return renderFiltersSection();
             if (item.type === 'skeleton') {
               return (
-                <View style={{ marginBottom: Spacing.sm }}>
+                <View style={{ marginBottom: 12 }}>
                   <ReviewSkeleton />
                 </View>
               );
@@ -266,78 +263,96 @@ export default function AllReviewsScreen() {
             const isLikedByMe = item.likes?.some((l: any) => l.user_id === user?.id);
 
             return (
-              <ReviewCard
-                userName={item.visibility === 'anonyme' ? 'Anonyme' : (item.profile as any)?.pseudo || 'Utilisateur'}
-                userAvatar={item.visibility === 'anonyme' ? null : (item.profile as any)?.avatar_url || null}
-                timeAgo={new Date(item.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
-                status={item.status}
-                photoUrl={item.food_photo_url || ''}
-                restaurantName={restaurantName || ''}
-                rating={Number(item.rating)}
-                reviewText={item.review_text}
-                isAnonymous={item.is_anonymous}
-                likesCount={likesCount}
-                isLikedByMe={isLikedByMe}
-                style={styles.reviewCard}
-                onUserPress={() => {
-                  if (item.profile?.id) {
-                    router.push(`/user/${item.profile.id}`);
-                  }
-                }}
-                onLikePress={() => handleLike(item.id, isLikedByMe)}
-                onOptionsPress={() => showOptions(item.id, item.profile?.id, item.is_anonymous)}
-              />
+              <View style={styles.reviewWrapper}>
+                <ReviewCard
+                  userName={item.visibility === 'anonyme' ? 'Anonyme' : (item.profile as any)?.pseudo || 'Utilisateur'}
+                  userAvatar={item.visibility === 'anonyme' ? null : (item.profile as any)?.avatar_url || null}
+                  timeAgo={new Date(item.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                  status={item.status}
+                  photoUrl={item.food_photo_url || ''}
+                  restaurantName={restaurantName || ''}
+                  rating={Number(item.rating)}
+                  reviewText={item.review_text}
+                  isAnonymous={item.is_anonymous}
+                  likesCount={likesCount}
+                  isLikedByMe={isLikedByMe}
+                  index={index}
+                  style={styles.reviewCard}
+                  onUserPress={() => {
+                    if (item.profile?.id) {
+                      router.push(`/user/${item.profile.id}`);
+                    }
+                  }}
+                  onLikePress={() => handleLike(item.id, isLikedByMe)}
+                  onOptionsPress={() => showOptions(item.id, item.profile?.id, item.is_anonymous)}
+                />
+              </View>
             );
           }}
         />
       </View>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.surfaceCream,
+    backgroundColor: ScrapbookColors.kraft,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingBottom: Spacing.sm,
-    paddingHorizontal: Spacing.containerMargin,
-    backgroundColor: Colors.surface,
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: Platform.OS === 'ios' ? 10 : 20,
+    paddingBottom: 10,
+    backgroundColor: ScrapbookColors.kraft,
   },
   backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: BorderRadius.full,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: Spacing.sm,
   },
   headerTextContainer: {
     flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 10,
   },
   headerTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.titleLg.fontSize,
-    color: Colors.onSurface,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 20,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
   },
   headerSubtitle: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
+    opacity: 0.65,
+    marginTop: 2,
   },
   statsCard: {
     flexDirection: 'row',
-    margin: Spacing.containerMargin,
-    marginTop: 0,
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderRadius: BorderRadius.xl,
-    padding: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    gap: Spacing.lg,
+    marginHorizontal: 20,
+    marginTop: 10,
+    marginBottom: 16,
+    backgroundColor: ScrapbookColors.card,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    gap: 16,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 0,
+    elevation: 3,
   },
   statsLeft: {
     alignItems: 'center',
@@ -345,144 +360,166 @@ const styles = StyleSheet.create({
     minWidth: 80,
   },
   statsBigNumber: {
-    fontFamily: Fonts.heading,
-    fontSize: 48,
-    color: Colors.primary,
-    lineHeight: 52,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 44,
+    color: ScrapbookColors.coral,
+    lineHeight: 48,
   },
   statsSubtext: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
+    opacity: 0.65,
     marginTop: 4,
   },
   statsRight: {
     flex: 1,
     justifyContent: 'center',
-    gap: 4,
+    gap: 5,
   },
   distributionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   distributionLabel: {
-    fontFamily: Fonts.bodySemiBold,
+    fontFamily: ScrapbookFonts.monoBold,
     fontSize: 12,
-    color: Colors.onSurfaceVariant,
-    width: 12,
+    color: ScrapbookColors.ink,
+    width: 10,
     textAlign: 'right',
   },
   distributionBarBg: {
     flex: 1,
     height: 8,
-    backgroundColor: Colors.surfaceContainer,
+    backgroundColor: 'rgba(36, 28, 20, 0.15)',
     borderRadius: 4,
     overflow: 'hidden',
   },
   distributionBarFill: {
     height: '100%',
-    backgroundColor: Colors.star,
+    backgroundColor: ScrapbookColors.sunflower,
     borderRadius: 4,
   },
   distributionCount: {
-    fontFamily: Fonts.body,
+    fontFamily: ScrapbookFonts.monoBold,
     fontSize: 11,
-    color: Colors.onSurfaceVariant,
-    width: 20,
+    color: ScrapbookColors.ink,
+    width: 18,
     textAlign: 'right',
+    opacity: 0.7,
   },
   filtersWrapper: {
-    backgroundColor: Colors.surfaceCream,
-    paddingBottom: Spacing.xs,
+    backgroundColor: ScrapbookColors.kraft,
+    paddingBottom: 10,
   },
   sortContainer: {
-    marginBottom: Spacing.sm,
-    paddingTop: Spacing.sm,
+    marginBottom: 10,
   },
   sortLabel: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
-    marginBottom: Spacing.xs,
-    paddingHorizontal: Spacing.containerMargin,
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 18,
+    color: ScrapbookColors.ink,
+    marginBottom: 6,
+    paddingHorizontal: 20,
   },
   sortChips: {
     flexDirection: 'row',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.containerMargin,
+    gap: 8,
+    paddingHorizontal: 20,
   },
   sortChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
   },
   sortChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    backgroundColor: ScrapbookColors.coral,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 3,
   },
   sortChipText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
   },
   sortChipTextActive: {
-    color: Colors.onPrimary,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    color: '#FFF',
   },
   filterRow: {
     flexDirection: 'row',
-    paddingHorizontal: Spacing.containerMargin,
-    paddingBottom: Spacing.md,
-    gap: Spacing.sm,
+    paddingHorizontal: 20,
+    gap: 8,
   },
   filterChip: {
-    paddingHorizontal: Spacing.md,
+    paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.surfaceContainer,
+    borderRadius: 18,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
   },
   filterChipActive: {
-    backgroundColor: Colors.primaryContainer,
+    backgroundColor: ScrapbookColors.cobalt,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 3,
   },
   filterChipText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
   },
   filterChipTextActive: {
-    fontFamily: Fonts.bodySemiBold,
-    color: Colors.onPrimaryContainer,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    color: '#FFF',
   },
   listContent: {
-    paddingHorizontal: Spacing.containerMargin,
-    paddingBottom: Spacing.xl * 2,
-    paddingTop: Spacing.sm,
+    paddingBottom: 60,
+  },
+  reviewWrapper: {
+    paddingHorizontal: 20,
+    marginBottom: 12,
   },
   reviewCard: {
-    marginBottom: Spacing.md,
+    marginBottom: 0,
   },
   emptyState: {
     alignItems: 'center',
-    paddingVertical: Spacing.xl * 3,
+    marginHorizontal: 20,
+    marginTop: 20,
+    padding: 30,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderStyle: 'dashed',
+    borderRadius: 16,
   },
   emptyText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyLg.fontSize,
-    color: Colors.onSurfaceVariant,
-    marginTop: Spacing.md,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 16,
+    color: ScrapbookColors.ink,
+    marginTop: 8,
+    textAlign: 'center',
   },
   emptySubtext: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
-    marginTop: Spacing.xs,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
+    opacity: 0.65,
+    marginTop: 4,
     textAlign: 'center',
-    paddingHorizontal: Spacing.xl,
   },
 });

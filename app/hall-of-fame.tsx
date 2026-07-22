@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, Image } from 'react-native';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../constants/Colors';
+import { View, Text, StyleSheet, FlatList, Image, SafeAreaView, TouchableOpacity } from 'react-native';
+import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
+import { Stack, router } from 'expo-router';
 
 // Mock data
 const WINNERS = [
@@ -11,19 +12,34 @@ const WINNERS = [
 
 export default function HallOfFameScreen() {
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <MaterialIcons name="emoji-events" size={48} color="#FFD700" style={styles.trophy} />
-        <Text style={styles.title}>Les Champions</Text>
-        <Text style={styles.subtitle}>Les plus grands explorateurs culinaires de la communauté, mois par mois.</Text>
+    <SafeAreaView style={styles.container}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* Topbar */}
+      <View style={styles.topbar}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.8}>
+          <MaterialIcons name="arrow-back" size={20} color={ScrapbookColors.ink} />
+        </TouchableOpacity>
+        <Text style={styles.wordmark}>Hall of Fame</Text>
+        <View style={{ width: 36 }} />
       </View>
 
       <FlatList
         data={WINNERS}
         keyExtractor={item => item.id}
         contentContainerStyle={styles.listContainer}
-        renderItem={({ item }) => (
-          <View style={styles.card}>
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={() => (
+          <View style={styles.header}>
+            <View style={styles.trophyBadge}>
+              <MaterialIcons name="emoji-events" size={44} color={ScrapbookColors.sunflower} />
+            </View>
+            <Text style={styles.title}>Les Champions</Text>
+            <Text style={styles.subtitle}>Les plus grands explorateurs culinaires de la communauté, mois par mois.</Text>
+          </View>
+        )}
+        renderItem={({ item, index }) => (
+          <View style={[styles.card, index % 2 === 0 ? { transform: [{ rotate: '-1deg' }] } : { transform: [{ rotate: '1deg' }] }]}>
             <View style={styles.cardHeader}>
               <Text style={styles.monthText}>{item.month}</Text>
               <View style={styles.scopeBadge}>
@@ -40,117 +56,162 @@ export default function HallOfFameScreen() {
             </View>
 
             <View style={styles.rewardBox}>
-              <MaterialIcons name="card-giftcard" size={20} color={Colors.primary} />
+              <MaterialIcons name="card-giftcard" size={18} color={ScrapbookColors.coral} />
               <Text style={styles.rewardText}>A remporté : {item.reward}</Text>
             </View>
           </View>
         )}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.surfaceCream,
+    backgroundColor: ScrapbookColors.kraft,
+  },
+  topbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 8,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wordmark: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 22,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
   },
   header: {
     alignItems: 'center',
-    padding: Spacing.xl,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    marginVertical: 16,
   },
-  trophy: {
-    marginBottom: Spacing.sm,
-    textShadowColor: 'rgba(255, 215, 0, 0.4)',
-    textShadowOffset: { width: 0, height: 4 },
-    textShadowRadius: 8,
+  trophyBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 4,
+    marginBottom: 10,
   },
   title: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.headlineLg.fontSize,
-    color: Colors.onSurface,
-    marginBottom: Spacing.xs,
-  },
-  subtitle: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyLg.fontSize,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 28,
+    color: ScrapbookColors.ink,
     textAlign: 'center',
   },
+  subtitle: {
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 19,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
+    marginTop: 4,
+    paddingHorizontal: 20,
+  },
   listContainer: {
-    padding: Spacing.containerMargin,
-    gap: Spacing.md,
+    paddingHorizontal: 20,
+    paddingBottom: 40,
   },
   card: {
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderRadius: BorderRadius.xl,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: '#FFD700' + '40', // Golden border hint
-    ...Shadows.elevated,
+    backgroundColor: ScrapbookColors.card,
+    borderRadius: 18,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    padding: 16,
+    marginBottom: 14,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 0,
+    elevation: 3,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: Spacing.md,
+    marginBottom: 12,
   },
   monthText: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.titleLg.fontSize,
-    color: Colors.onSurface,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 16,
+    color: ScrapbookColors.ink,
   },
   scopeBadge: {
-    backgroundColor: Colors.primaryContainer,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.full,
+    backgroundColor: ScrapbookColors.sunflower,
+    borderWidth: 1.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
   },
   scopeText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.labelMd.fontSize,
-    color: Colors.onPrimaryContainer,
-    textTransform: 'uppercase',
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 10.5,
+    color: ScrapbookColors.ink,
   },
   winnerInfo: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: Spacing.md,
+    gap: 12,
+    marginBottom: 12,
   },
   avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: BorderRadius.full,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     borderWidth: 2,
-    borderColor: '#FFD700',
+    borderColor: ScrapbookColors.ink,
   },
   winnerDetails: {
-    marginLeft: Spacing.md,
+    flex: 1,
   },
   pseudo: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.headlineMd.fontSize,
-    color: Colors.onSurface,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 17,
+    color: ScrapbookColors.ink,
   },
   scoreText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurfaceVariant,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
+    opacity: 0.7,
+    marginTop: 2,
   },
   rewardBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFD700' + '15',
-    padding: Spacing.sm,
-    borderRadius: BorderRadius.md,
+    gap: 8,
+    backgroundColor: '#FFF',
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 12,
+    padding: 10,
   },
   rewardText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.bodyMd.fontSize,
-    color: Colors.onSurface,
-    marginLeft: Spacing.xs,
+    fontFamily: ScrapbookFonts.workSansBold,
+    fontSize: 12.5,
+    color: ScrapbookColors.ink,
+    flex: 1,
   },
 });

@@ -1,17 +1,16 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, TextInput, Modal, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, Modal, Dimensions, SafeAreaView, ActivityIndicator, Platform } from 'react-native';
 import { Image } from 'expo-image';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing, Shadows } from '../../constants/Colors';
+import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { StarRating } from '../../components/ui/StarRating';
 import { MaterialIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import * as Haptics from 'expo-haptics';
 import { useAlert } from '../../contexts/AlertContext';
-import { ActivityIndicator } from 'react-native';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -82,12 +81,17 @@ export default function ModerationScreen() {
   // Security check
   if (!profile?.is_admin) {
     return (
-      <View style={styles.centerContainer}>
-        <MaterialIcons name="security" size={64} color={Colors.error} />
-        <Text style={styles.errorTitle}>Accès Refusé</Text>
-        <Text style={styles.errorMessage}>Vous n'avez pas les droits d'administration.</Text>
-        <Button title="Retour" onPress={() => router.back()} style={{ marginTop: Spacing.lg }} />
-      </View>
+      <SafeAreaView style={styles.container}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.centerContainer}>
+          <View style={styles.emptyCard}>
+            <MaterialIcons name="security" size={48} color={ScrapbookColors.coral} style={{ marginBottom: 12 }} />
+            <Text style={styles.errorTitle}>Accès Refusé</Text>
+            <Text style={styles.errorMessage}>Vous n'avez pas les droits d'administration.</Text>
+            <Button title="Retour" onPress={() => router.back()} style={{ marginTop: 16 }} />
+          </View>
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -119,16 +123,17 @@ export default function ModerationScreen() {
 
   const getAuthUrl = (url: string) => {
     if (!url) return '';
-    // Convert public URL to authenticated endpoint
     return url.replace('/object/public/', '/object/authenticated/');
   };
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
+      <Stack.Screen options={{ headerShown: false }} />
+
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <MaterialIcons name="arrow-back" size={24} color={Colors.primary} />
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} activeOpacity={0.8}>
+          <MaterialIcons name="arrow-back" size={20} color={ScrapbookColors.ink} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Modération</Text>
         <View style={styles.countBadge}>
@@ -138,7 +143,7 @@ export default function ModerationScreen() {
 
       {/* Info Banner */}
       <View style={styles.infoBanner}>
-        <MaterialIcons name="info-outline" size={18} color={Colors.primary} />
+        <MaterialIcons name="info-outline" size={18} color={ScrapbookColors.ink} />
         <Text style={styles.infoText}>
           Vérifiez le ticket de caisse pour confirmer la visite. Zoomez sur l'image pour vérifier le nom du resto et la date.
         </Text>
@@ -150,20 +155,21 @@ export default function ModerationScreen() {
         contentContainerStyle={styles.listContainer}
         refreshing={isLoading}
         onRefresh={refetch}
+        showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <MaterialIcons name="done-all" size={56} color={Colors.validated} />
+          <View style={styles.emptyCard}>
+            <MaterialIcons name="done-all" size={48} color={ScrapbookColors.teal} style={{ marginBottom: 12 }} />
             <Text style={styles.emptyTitle}>Tout est à jour !</Text>
             <Text style={styles.emptyText}>Il n'y a aucun avis en attente de validation.</Text>
           </View>
         }
-        renderItem={({ item }: { item: any }) => {
+        renderItem={({ item, index }: { item: any; index: number }) => {
           const userName = item.visibility === 'anonyme' ? 'Anonyme' : (item.profile as any)?.pseudo || '?';
           const restoName = (item.restaurant as any)?.name || 'Restaurant inconnu';
           const restoCity = (item.restaurant as any)?.city || '';
 
           return (
-            <View style={styles.card}>
+            <View style={[styles.card, index % 2 === 0 ? { transform: [{ rotate: '-0.8deg' }] } : { transform: [{ rotate: '0.8deg' }] }]}>
               {/* Card Header */}
               <View style={styles.cardHeader}>
                 <View style={{ flex: 1 }}>
@@ -182,7 +188,7 @@ export default function ModerationScreen() {
               {item.review_text ? (
                 <Text style={styles.reviewText}>"{item.review_text}"</Text>
               ) : (
-                <Text style={[styles.reviewText, { fontStyle: 'italic', color: Colors.outline }]}>
+                <Text style={[styles.reviewText, { fontStyle: 'italic', opacity: 0.6 }]}>
                   (Aucun commentaire)
                 </Text>
               )}
@@ -193,6 +199,7 @@ export default function ModerationScreen() {
                 <TouchableOpacity
                   style={styles.photoCard}
                   onPress={() => setZoomedImage(getAuthUrl(item.receipt_photo_url))}
+                  activeOpacity={0.8}
                 >
                   <Image 
                     source={{ 
@@ -204,11 +211,11 @@ export default function ModerationScreen() {
                     transition={200} 
                   />
                   <View style={styles.photoLabel}>
-                    <MaterialIcons name="receipt" size={14} color={Colors.onPrimary} />
+                    <MaterialIcons name="receipt" size={13} color="#FFF" />
                     <Text style={styles.photoLabelText}>Ticket</Text>
                   </View>
                   <View style={styles.zoomOverlay}>
-                    <MaterialIcons name="zoom-in" size={22} color="#FFF" />
+                    <MaterialIcons name="zoom-in" size={20} color="#FFF" />
                   </View>
                 </TouchableOpacity>
 
@@ -217,10 +224,11 @@ export default function ModerationScreen() {
                   <TouchableOpacity
                     style={styles.photoCard}
                     onPress={() => setZoomedImage(item.food_photo_url)}
+                    activeOpacity={0.8}
                   >
                     <Image source={{ uri: item.food_photo_url }} style={styles.photoImage} contentFit="cover" transition={200} />
-                    <View style={[styles.photoLabel, { backgroundColor: Colors.secondary }]}>
-                      <MaterialIcons name="restaurant" size={14} color={Colors.onSecondary} />
+                    <View style={[styles.photoLabel, { backgroundColor: ScrapbookColors.teal }]}>
+                      <MaterialIcons name="restaurant" size={13} color="#FFF" />
                       <Text style={styles.photoLabelText}>Plat</Text>
                     </View>
                   </TouchableOpacity>
@@ -234,7 +242,7 @@ export default function ModerationScreen() {
                   <TextInput
                     style={styles.rejectInput}
                     placeholder="Ex: Ticket illisible, date incohérente, mauvais restaurant..."
-                    placeholderTextColor={Colors.onSurfaceVariant}
+                    placeholderTextColor={ScrapbookColors.ink + '60'}
                     value={rejectReason}
                     onChangeText={setRejectReason}
                     multiline
@@ -247,39 +255,45 @@ export default function ModerationScreen() {
               <View style={styles.actionsRow}>
                 {selectedId === item.id ? (
                   <>
-                    <Button
-                      title="Annuler"
-                      variant="ghost"
+                    <TouchableOpacity
+                      style={[styles.btnAction, { backgroundColor: ScrapbookColors.card }]}
                       onPress={() => { setSelectedId(null); setRejectReason(''); }}
-                      style={{ flex: 1 }}
-                    />
-                    <Button
-                      title="Confirmer le rejet"
-                      variant="danger"
+                    >
+                      <Text style={[styles.btnActionText, { color: ScrapbookColors.ink }]}>Annuler</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.btnAction, { backgroundColor: ScrapbookColors.coral }]}
                       onPress={() => handleReject(item.id)}
-                      loading={rejectMutation.isPending || actionLoadingId === item.id}
-                      style={{ flex: 1 }}
-                    />
+                      disabled={rejectMutation.isPending || actionLoadingId === item.id}
+                    >
+                      {rejectMutation.isPending || actionLoadingId === item.id ? (
+                        <ActivityIndicator size="small" color="#FFF" />
+                      ) : (
+                        <Text style={[styles.btnActionText, { color: '#FFF' }]}>Confirmer le rejet</Text>
+                      )}
+                    </TouchableOpacity>
                   </>
                 ) : actionLoadingId === item.id ? (
-                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.sm }}>
-                    <ActivityIndicator size="small" color={Colors.primary} />
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 }}>
+                    <ActivityIndicator size="small" color={ScrapbookColors.ink} />
                   </View>
                 ) : (
                   <>
                     <TouchableOpacity
-                      style={styles.rejectBtn}
+                      style={[styles.btnAction, styles.btnReject]}
                       onPress={() => setSelectedId(item.id)}
+                      activeOpacity={0.8}
                     >
-                      <MaterialIcons name="close" size={20} color={Colors.error} />
-                      <Text style={styles.rejectBtnText}>Rejeter</Text>
+                      <MaterialIcons name="close" size={18} color={ScrapbookColors.coral} />
+                      <Text style={[styles.btnActionText, { color: ScrapbookColors.coral }]}>Rejeter</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={styles.validateBtn}
+                      style={[styles.btnAction, styles.btnValidate]}
                       onPress={() => handleValidate(item.id)}
+                      activeOpacity={0.8}
                     >
-                      <MaterialIcons name="check" size={20} color="#FFFFFF" />
-                      <Text style={styles.validateBtnText}>Valider</Text>
+                      <MaterialIcons name="check" size={18} color="#FFF" />
+                      <Text style={[styles.btnActionText, { color: '#FFF' }]}>Valider</Text>
                     </TouchableOpacity>
                   </>
                 )}
@@ -296,8 +310,8 @@ export default function ModerationScreen() {
           activeOpacity={1}
           onPress={() => setZoomedImage(null)}
         >
-          <TouchableOpacity style={styles.zoomCloseBtn} onPress={() => setZoomedImage(null)}>
-            <MaterialIcons name="close" size={28} color="#FFF" />
+          <TouchableOpacity style={styles.zoomCloseBtn} onPress={() => setZoomedImage(null)} activeOpacity={0.8}>
+            <MaterialIcons name="close" size={24} color="#FFF" />
           </TouchableOpacity>
           {zoomedImage && (
             <Image
@@ -313,107 +327,308 @@ export default function ModerationScreen() {
           <Text style={styles.zoomHint}>Appuyez n'importe où pour fermer</Text>
         </TouchableOpacity>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.surfaceCream },
-  centerContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl, backgroundColor: Colors.surfaceCream },
-  errorTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.error, marginTop: Spacing.md, marginBottom: Spacing.xs },
-  errorMessage: { fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurfaceVariant, textAlign: 'center' },
+  container: {
+    flex: 1,
+    backgroundColor: ScrapbookColors.kraft,
+  },
+  centerContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  errorTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 20,
+    color: ScrapbookColors.coral,
+    marginBottom: 6,
+  },
+  errorMessage: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
+  },
 
-  // Header
   header: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingTop: 50, paddingBottom: Spacing.md, paddingHorizontal: Spacing.containerMargin,
-    backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 8,
   },
-  backBtn: { marginRight: Spacing.sm },
-  headerTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.titleLg.fontSize, color: Colors.onSurface, flex: 1 },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 22,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
+  },
   countBadge: {
-    backgroundColor: Colors.primary, borderRadius: BorderRadius.full,
-    minWidth: 28, height: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8,
+    backgroundColor: ScrapbookColors.coral,
+    borderRadius: 14,
+    minWidth: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
   },
-  countText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelLg.fontSize, color: Colors.onPrimary },
+  countText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 13,
+    color: '#FFF',
+  },
 
-  // Info Banner
   infoBanner: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm,
-    padding: Spacing.md, marginHorizontal: Spacing.containerMargin, marginTop: Spacing.md,
-    backgroundColor: Colors.surfaceContainerLowest, borderRadius: BorderRadius.lg,
-    borderWidth: 1, borderColor: Colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
+    marginHorizontal: 20,
+    marginVertical: 10,
+    backgroundColor: ScrapbookColors.card,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
   },
-  infoText: { flex: 1, fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant, lineHeight: 18 },
+  infoText: {
+    flex: 1,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
+    lineHeight: 16,
+  },
 
-  // List
-  listContainer: { padding: Spacing.containerMargin, gap: Spacing.lg, paddingBottom: 100 },
+  listContainer: {
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+  },
 
-  // Card
   card: {
-    backgroundColor: Colors.surfaceContainerLowest, borderRadius: BorderRadius.xl,
-    borderWidth: 1, borderColor: Colors.border, padding: Spacing.lg, ...Shadows.card,
+    backgroundColor: ScrapbookColors.card,
+    borderRadius: 18,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    padding: 16,
+    marginBottom: 14,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 0,
+    elevation: 3,
   },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: Spacing.md },
-  restaurantName: { fontFamily: Fonts.bodyBold, fontSize: FontSizes.titleLg.fontSize, color: Colors.onSurface },
-  submissionInfo: { fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant, marginTop: 2 },
-  ratingBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.surfaceContainerLow, paddingHorizontal: 10, paddingVertical: 6, borderRadius: BorderRadius.full },
-  ratingText: { fontFamily: Fonts.bodyBold, fontSize: FontSizes.bodyMd.fontSize, color: Colors.star },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 10,
+  },
+  restaurantName: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 18,
+    color: ScrapbookColors.ink,
+  },
+  submissionInfo: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
+    opacity: 0.65,
+    marginTop: 2,
+  },
+  ratingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: ScrapbookColors.sunflower + '30',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: ScrapbookColors.ink,
+  },
+  ratingText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
+  },
 
-  reviewText: { fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize, lineHeight: 22, color: Colors.onSurface, marginBottom: Spacing.md },
+  reviewText: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: ScrapbookColors.ink,
+    marginBottom: 12,
+  },
 
-  // Photos
-  photosRow: { flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.md },
-  photoCard: { flex: 1, height: 160, borderRadius: BorderRadius.lg, overflow: 'hidden', backgroundColor: Colors.surfaceContainer, position: 'relative' },
-  photoImage: { width: '100%', height: '100%' },
+  photosRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  photoCard: {
+    flex: 1,
+    height: 140,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: ScrapbookColors.cobalt,
+    position: 'relative',
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+  },
+  photoImage: {
+    width: '100%',
+    height: '100%',
+  },
   photoLabel: {
-    position: 'absolute', top: 8, left: 8,
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: Colors.primary, paddingHorizontal: 8, paddingVertical: 4, borderRadius: BorderRadius.full,
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: ScrapbookColors.coral,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: ScrapbookColors.ink,
   },
-  photoLabelText: { fontFamily: Fonts.bodySemiBold, fontSize: 11, color: '#FFFFFF' },
+  photoLabelText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 10,
+    color: '#FFF',
+  },
   zoomOverlay: {
-    position: 'absolute', bottom: 8, right: 8,
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center',
+    position: 'absolute',
+    bottom: 6,
+    right: 6,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
-  // Reject
   rejectContainer: {
-    backgroundColor: Colors.errorContainer + '30', padding: Spacing.md,
-    borderRadius: BorderRadius.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.errorContainer,
+    backgroundColor: ScrapbookColors.coral + '15',
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 12,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.coral,
   },
-  rejectLabel: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelMd.fontSize, color: Colors.error, marginBottom: Spacing.xs },
+  rejectLabel: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 12,
+    color: ScrapbookColors.coral,
+    marginBottom: 6,
+  },
   rejectInput: {
-    backgroundColor: Colors.surfaceContainerLowest, borderWidth: 1, borderColor: Colors.outlineVariant,
-    borderRadius: BorderRadius.lg, padding: Spacing.md, fontFamily: Fonts.body, color: Colors.onSurface, minHeight: 60,
+    backgroundColor: '#FFF',
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 10,
+    padding: 10,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
+    minHeight: 60,
   },
 
-  // Actions
-  actionsRow: { flexDirection: 'row', gap: Spacing.md },
-  rejectBtn: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 12, borderRadius: BorderRadius.full,
-    backgroundColor: Colors.errorContainer + '30', borderWidth: 1, borderColor: Colors.error + '40',
+  actionsRow: {
+    flexDirection: 'row',
+    gap: 10,
   },
-  rejectBtnText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyMd.fontSize, color: Colors.error },
-  validateBtn: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 12, borderRadius: BorderRadius.full, backgroundColor: Colors.validated,
+  btnAction: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
   },
-  validateBtnText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyMd.fontSize, color: '#FFFFFF' },
+  btnReject: {
+    backgroundColor: ScrapbookColors.coral + '20',
+  },
+  btnValidate: {
+    backgroundColor: '#059669',
+  },
+  btnActionText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 13.5,
+  },
 
-  // Empty
-  emptyState: { alignItems: 'center', justifyContent: 'center', paddingTop: Spacing.xl * 3 },
-  emptyTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.validated, marginTop: Spacing.md, marginBottom: Spacing.xs },
-  emptyText: { fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurfaceVariant },
+  emptyCard: {
+    alignItems: 'center',
+    padding: 30,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderStyle: 'dashed',
+    borderRadius: 16,
+    marginTop: 20,
+  },
+  emptyTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 18,
+    color: ScrapbookColors.ink,
+    marginBottom: 4,
+  },
+  emptyText: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12.5,
+    color: ScrapbookColors.ink,
+    opacity: 0.65,
+    textAlign: 'center',
+  },
 
-  // Zoom Modal
   zoomModal: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.95)',
-    alignItems: 'center', justifyContent: 'center',
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  zoomCloseBtn: { position: 'absolute', top: 50, right: 20, zIndex: 10 },
-  zoomedImage: { width: SCREEN_WIDTH - 40, height: SCREEN_WIDTH * 1.4, borderRadius: BorderRadius.lg },
-  zoomHint: { fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize, color: 'rgba(255,255,255,0.5)', marginTop: Spacing.lg },
+  zoomCloseBtn: {
+    position: 'absolute',
+    top: Platform.OS === 'ios' ? 50 : 30,
+    right: 20,
+    zIndex: 30,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomedImage: {
+    width: SCREEN_WIDTH - 40,
+    height: SCREEN_WIDTH * 1.4,
+  },
+  zoomHint: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.6)',
+    marginTop: 16,
+  },
 });

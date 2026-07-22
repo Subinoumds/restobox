@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Alert, Platform, Modal, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Platform, Modal, SafeAreaView, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
-import { router, useLocalSearchParams } from 'expo-router';
-import { Colors, Fonts, FontSizes, BorderRadius, Spacing } from '../constants/Colors';
+import { router, useLocalSearchParams, Stack } from 'expo-router';
+import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { StarRating } from '../components/ui/StarRating';
-import { Button } from '../components/ui/Button';
-import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import { MaterialIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -107,8 +106,6 @@ export default function LogVisitScreen() {
       const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
       const uploadUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${fileName}`;
 
-      // XHR + FormData is the ONLY method that works reliably in React Native
-      // fetch().blob() returns empty data for gallery URIs
       const publicUrl = await new Promise<string>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', uploadUrl);
@@ -214,7 +211,6 @@ export default function LogVisitScreen() {
       const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(finalRestoId);
       
       if (!isUUID) {
-        // It's a google_place_id from params, check if it's already in the DB
         const { data: existingResto } = await supabase
           .from('restaurants')
           .select('id')
@@ -224,7 +220,6 @@ export default function LogVisitScreen() {
         if (existingResto) {
           finalRestoId = existingResto.id;
         } else {
-          // Insert minimal restaurant data with params if available
           const { data: newResto, error: insertError } = await supabase.from('restaurants').insert({
             name: selectedRestaurant.name,
             google_place_id: finalRestoId,
@@ -267,45 +262,56 @@ export default function LogVisitScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
-      <View style={styles.content}>
-        
+    <SafeAreaView style={styles.container}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* Topbar */}
+      <View style={styles.topbar}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.8}>
+          <MaterialIcons name="arrow-back" size={20} color={ScrapbookColors.ink} />
+        </TouchableOpacity>
+        <Text style={styles.wordmark}>Ajouter un avis</Text>
+        <View style={{ width: 36 }} />
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {/* Restaurant Selection */}
         <View style={styles.section}>
-          <Text style={styles.label}>Restaurant</Text>
+          <Text style={styles.label}>RESTAURANT *</Text>
           <TouchableOpacity 
             style={styles.restaurantSelector}
             onPress={() => setIsSearchModalVisible(true)}
+            activeOpacity={0.8}
           >
-            <MaterialIcons name="restaurant" size={24} color={Colors.primary} />
-            <Text style={[styles.restaurantName, !selectedRestaurant && { color: Colors.onSurfaceVariant }]}>
+            <MaterialIcons name="restaurant" size={20} color={ScrapbookColors.coral} />
+            <Text style={[styles.restaurantName, !selectedRestaurant && { opacity: 0.5 }]}>
               {selectedRestaurant ? selectedRestaurant.name : "Rechercher un restaurant..."}
             </Text>
-            <MaterialIcons name="search" size={24} color={Colors.outline} />
+            <MaterialIcons name="search" size={20} color={ScrapbookColors.ink} />
           </TouchableOpacity>
         </View>
 
         {/* Rating */}
         <View style={styles.section}>
-          <Text style={styles.label}>Votre note</Text>
-          <View style={styles.ratingContainer}>
+          <Text style={styles.label}>VOTRE NOTE *</Text>
+          <View style={styles.ratingCard}>
             <StarRating 
               rating={rating} 
               interactive 
               onRatingChange={setRating} 
-              size={48} 
+              size={40} 
             />
-            {rating > 0 && <Text style={styles.ratingNumber}>{rating}</Text>}
+            {rating > 0 && <Text style={styles.ratingNumber}>{rating.toFixed(1)}/5</Text>}
           </View>
         </View>
 
         {/* Review Text */}
         <View style={styles.section}>
-          <Text style={styles.label}>Votre avis (optionnel)</Text>
+          <Text style={styles.label}>VOTRE AVIS (OPTIONNEL)</Text>
           <TextInput
             style={styles.textInput}
             placeholder="Qu'avez-vous pensé de l'expérience ?"
-            placeholderTextColor={Colors.onSurfaceVariant}
+            placeholderTextColor={ScrapbookColors.ink + '60'}
             multiline
             numberOfLines={4}
             value={review}
@@ -316,66 +322,67 @@ export default function LogVisitScreen() {
 
         {/* Photos Upload */}
         <View style={styles.section}>
-          <Text style={styles.label}>Photos</Text>
+          <Text style={styles.label}>PHOTOS</Text>
           
           {/* Receipt Photo */}
           <View style={styles.photoUploadCol}>
-            <Text style={styles.photoLabel}>Ticket de caisse *</Text>
+            <Text style={styles.photoSubLabel}>Ticket de caisse * (Obligatoire pour validation)</Text>
             <TouchableOpacity 
               style={[styles.photoUploadBox, receiptPhoto && styles.photoUploadBoxActive]} 
               onPress={pickReceiptImage}
+              activeOpacity={0.8}
             >
               {receiptPhoto ? (
-                <Image source={{ uri: receiptPhoto }} style={styles.uploadedPhoto} />
+                <Image source={{ uri: receiptPhoto }} style={styles.uploadedPhoto} contentFit="cover" />
               ) : (
-                <>
-                  <MaterialIcons name="receipt" size={32} color={Colors.outline} />
+                <View style={{ alignItems: 'center' }}>
+                  <MaterialIcons name="receipt" size={32} color={ScrapbookColors.ink} style={{ opacity: 0.6 }} />
                   <Text style={styles.uploadText}>Ajouter le ticket</Text>
-                </>
+                </View>
               )}
             </TouchableOpacity>
-            <Text style={styles.photoHint}>Non public, utilisé uniquement par les modérateurs.</Text>
+            <Text style={styles.photoHint}>Non public, utilisé uniquement par l'équipe de modération.</Text>
           </View>
 
           {/* Food Photos */}
-          <View style={[styles.photoUploadCol, { marginTop: Spacing.lg }]}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-              <Text style={styles.photoLabel}>Plats (jusqu'à 5)</Text>
+          <View style={[styles.photoUploadCol, { marginTop: 16 }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={styles.photoSubLabel}>Plats (jusqu'à 5)</Text>
               <Text style={styles.photoCounter}>{foodPhotos.length}/5</Text>
             </View>
             
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: Spacing.sm }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 10, paddingVertical: 4 }}>
               {foodPhotos.map((uri, index) => (
-                <View key={index} style={styles.foodPhotoWrapper}>
-                  <Image source={{ uri }} style={styles.foodPhoto} />
+                <View key={index} style={[styles.foodPhotoWrapper, index % 2 === 0 ? { transform: [{ rotate: '-2deg' }] } : { transform: [{ rotate: '2deg' }] }]}>
+                  <Image source={{ uri }} style={styles.foodPhoto} contentFit="cover" />
                   {index === 0 && (
                     <View style={styles.coverBadge}>
                       <Text style={styles.coverBadgeText}>À la une</Text>
                     </View>
                   )}
-                  <TouchableOpacity style={styles.removePhotoBtn} onPress={() => removeFoodPhoto(index)}>
-                    <MaterialIcons name="close" size={16} color="#FFF" />
+                  <TouchableOpacity style={styles.removePhotoBtn} onPress={() => removeFoodPhoto(index)} activeOpacity={0.8}>
+                    <MaterialIcons name="close" size={14} color="#FFF" />
                   </TouchableOpacity>
                 </View>
               ))}
               
               {foodPhotos.length < 5 && (
-                <TouchableOpacity style={styles.addFoodBtn} onPress={pickFoodImages}>
-                  <MaterialIcons name="add-a-photo" size={24} color={Colors.outline} />
+                <TouchableOpacity style={styles.addFoodBtn} onPress={pickFoodImages} activeOpacity={0.8}>
+                  <MaterialIcons name="add-a-photo" size={24} color={ScrapbookColors.ink} style={{ opacity: 0.6 }} />
                   <Text style={styles.addFoodText}>Ajouter</Text>
                 </TouchableOpacity>
               )}
             </ScrollView>
             
             <Text style={styles.photoHint}>
-              La 1ère photo sera affichée publiquement avec votre avis. Les autres seront uniquement dans votre journal privé.
+              La 1ère photo sera affichée publiquement avec votre avis.
             </Text>
           </View>
         </View>
 
         {/* Visibility */}
         <View style={styles.section}>
-          <Text style={styles.label}>Visibilité de l'avis</Text>
+          <Text style={styles.label}>VISIBILITÉ DE L'AVIS</Text>
           <Text style={styles.visibilityDescription}>
             Voulez-vous afficher cet avis publiquement ou le garder pour votre journal personnel ?
           </Text>
@@ -384,8 +391,9 @@ export default function LogVisitScreen() {
             <TouchableOpacity 
               style={[styles.visibilityBtn, visibility === 'public' && styles.visibilityBtnActive]}
               onPress={() => setVisibility('public')}
+              activeOpacity={0.8}
             >
-              <MaterialIcons name="public" size={24} color={visibility === 'public' ? Colors.onPrimary : Colors.onSurfaceVariant} />
+              <MaterialIcons name="public" size={22} color={visibility === 'public' ? '#FFF' : ScrapbookColors.ink} />
               <Text style={[styles.visibilityBtnText, visibility === 'public' && styles.visibilityBtnTextActive]}>Public</Text>
             </TouchableOpacity>
 
@@ -395,33 +403,33 @@ export default function LogVisitScreen() {
                 setVisibility('anonyme');
                 setIsAnonymous(false);
               }}
+              activeOpacity={0.8}
             >
-              <MaterialIcons name="lock-outline" size={24} color={visibility === 'anonyme' ? Colors.onPrimary : Colors.onSurfaceVariant} />
-              <Text style={[styles.visibilityBtnText, visibility === 'anonyme' && styles.visibilityBtnTextActive]}>Privé (Journal)</Text>
+              <MaterialIcons name="lock-outline" size={22} color={visibility === 'anonyme' ? '#FFF' : ScrapbookColors.ink} />
+              <Text style={[styles.visibilityBtnText, visibility === 'anonyme' && styles.visibilityBtnTextActive]}>Journal Privé</Text>
             </TouchableOpacity>
           </View>
 
           {visibility === 'public' && (
-            <View style={{ marginTop: Spacing.lg }}>
-              <Text style={styles.label}>Afficher mon identité ?</Text>
-              <Text style={styles.visibilityDescription}>
-                L'avis sera public, mais vous pouvez choisir de masquer votre nom et photo de profil.
-              </Text>
+            <View style={{ marginTop: 14 }}>
+              <Text style={styles.label}>AFFICHAGE DU PSEUDO</Text>
               <View style={styles.visibilityOptions}>
                 <TouchableOpacity 
                   style={[styles.visibilityBtn, !isAnonymous && styles.visibilityBtnActive]}
                   onPress={() => setIsAnonymous(false)}
+                  activeOpacity={0.8}
                 >
-                  <MaterialIcons name="person" size={24} color={!isAnonymous ? Colors.onPrimary : Colors.onSurfaceVariant} />
+                  <MaterialIcons name="person" size={22} color={!isAnonymous ? '#FFF' : ScrapbookColors.ink} />
                   <Text style={[styles.visibilityBtnText, !isAnonymous && styles.visibilityBtnTextActive]}>En mon nom</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity 
                   style={[styles.visibilityBtn, isAnonymous && styles.visibilityBtnActive]}
                   onPress={() => setIsAnonymous(true)}
+                  activeOpacity={0.8}
                 >
-                  <MaterialIcons name="visibility-off" size={24} color={isAnonymous ? Colors.onPrimary : Colors.onSurfaceVariant} />
-                  <Text style={[styles.visibilityBtnText, isAnonymous && styles.visibilityBtnTextActive]}>Anonymement</Text>
+                  <MaterialIcons name="visibility-off" size={22} color={isAnonymous ? '#FFF' : ScrapbookColors.ink} />
+                  <Text style={[styles.visibilityBtnText, isAnonymous && styles.visibilityBtnTextActive]}>Anonyme</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -429,23 +437,28 @@ export default function LogVisitScreen() {
         </View>
 
         {/* Submit */}
-        <Button 
-          title="Soumettre pour validation" 
+        <TouchableOpacity 
+          style={styles.submitBtn} 
           onPress={handleSubmit} 
-          loading={isSubmitting}
-          fullWidth
-          style={styles.submitButton}
-        />
+          disabled={isSubmitting}
+          activeOpacity={0.85}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator size="small" color="#FFF" />
+          ) : (
+            <Text style={styles.submitBtnText}>Soumettre pour validation</Text>
+          )}
+        </TouchableOpacity>
 
-      </View>
+      </ScrollView>
 
       {/* Google Places Modal */}
       <Modal visible={isSearchModalVisible} animationType="slide" presentationStyle="pageSheet">
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Rechercher</Text>
+            <Text style={styles.modalTitle}>Rechercher un restaurant</Text>
             <TouchableOpacity onPress={() => setIsSearchModalVisible(false)} style={styles.closeButton}>
-              <MaterialIcons name="close" size={24} color={Colors.onSurface} />
+              <MaterialIcons name="close" size={24} color={ScrapbookColors.ink} />
             </TouchableOpacity>
           </View>
           <GooglePlacesAutocomplete
@@ -459,88 +472,200 @@ export default function LogVisitScreen() {
               components: 'country:fr',
             }}
             textInputProps={{
-              placeholderTextColor: Colors.onSurfaceVariant,
-              style: { color: Colors.onSurface, flex: 1, fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize }
+              placeholderTextColor: ScrapbookColors.ink + '60',
+              style: { color: ScrapbookColors.ink, flex: 1, fontFamily: ScrapbookFonts.workSansMedium, fontSize: 14 }
             }}
             styles={{
-              container: { flex: 1, padding: Spacing.md },
+              container: { flex: 1, padding: 16, backgroundColor: ScrapbookColors.kraft },
               textInputContainer: {
-                backgroundColor: Colors.surfaceContainerLowest,
-                borderRadius: BorderRadius.lg,
-                borderWidth: 1,
-                borderColor: Colors.border,
+                backgroundColor: ScrapbookColors.card,
+                borderRadius: 14,
+                borderWidth: 2.5,
+                borderColor: ScrapbookColors.ink,
                 paddingHorizontal: 8,
-                marginBottom: Spacing.md,
+                marginBottom: 12,
               },
               textInput: {
                 height: 48,
-                color: Colors.onSurface,
-                fontFamily: Fonts.body,
-                fontSize: FontSizes.bodyLg.fontSize,
+                color: ScrapbookColors.ink,
+                fontFamily: ScrapbookFonts.workSansMedium,
+                fontSize: 14,
                 backgroundColor: 'transparent',
               },
               row: {
-                padding: 13,
-                height: 58,
+                padding: 14,
                 flexDirection: 'row',
                 alignItems: 'center',
-                backgroundColor: Colors.surfaceCream,
-                borderBottomColor: Colors.border,
+                backgroundColor: ScrapbookColors.card,
+                borderBottomColor: ScrapbookColors.ink + '30',
                 borderBottomWidth: 1,
               },
               description: {
-                fontFamily: Fonts.body,
-                color: Colors.onSurface,
+                fontFamily: ScrapbookFonts.workSansMedium,
+                color: ScrapbookColors.ink,
               }
             }}
           />
         </SafeAreaView>
       </Modal>
-    </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.surfaceCream },
-  modalContainer: { flex: 1, backgroundColor: Colors.surfaceCream },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  modalTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.titleLg.fontSize, color: Colors.onSurface },
-  closeButton: { padding: Spacing.sm },
-  content: { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2 },
-  section: { marginBottom: Spacing.xl },
-  label: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurface, marginBottom: Spacing.xs },
+  container: {
+    flex: 1,
+    backgroundColor: ScrapbookColors.kraft,
+  },
+  topbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 8,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wordmark: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 22,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
+  },
+  modalContainer: { flex: 1, backgroundColor: ScrapbookColors.kraft },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 2, borderBottomColor: ScrapbookColors.ink },
+  modalTitle: { fontFamily: ScrapbookFonts.bricolageExtraBold, fontSize: 18, color: ScrapbookColors.ink },
+  closeButton: { padding: 4 },
+  scrollContent: { paddingHorizontal: 20, paddingBottom: 60 },
+  section: { marginBottom: 20 },
+  label: { fontFamily: ScrapbookFonts.monoBold, fontSize: 11, color: ScrapbookColors.ink, marginBottom: 6, letterSpacing: 0.5 },
   
-  restaurantSelector: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.surfaceContainerLowest, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.lg, padding: Spacing.md },
-  restaurantName: { flex: 1, fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurface, marginLeft: Spacing.sm },
+  restaurantSelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 16,
+    padding: 14,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 0,
+    elevation: 3,
+  },
+  restaurantName: { flex: 1, fontFamily: ScrapbookFonts.bricolageExtraBold, fontSize: 15, color: ScrapbookColors.ink, marginLeft: 10 },
   
-  ratingContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.md },
-  ratingNumber: { fontFamily: Fonts.heading, fontSize: 32, color: Colors.star, marginLeft: Spacing.lg, width: 50 },
+  ratingCard: {
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 0,
+    elevation: 3,
+  },
+  ratingNumber: { fontFamily: ScrapbookFonts.bricolageExtraBold, fontSize: 24, color: ScrapbookColors.coral },
   
-  textInput: { backgroundColor: Colors.surfaceContainerLowest, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.lg, padding: Spacing.md, fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurface, minHeight: 100 },
+  textInput: {
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 16,
+    padding: 14,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
+    minHeight: 100,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 0,
+    elevation: 3,
+  },
   
   photoUploadCol: { flex: 1 },
-  photoLabel: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurface, marginBottom: Spacing.xs },
-  photoUploadBox: { backgroundColor: Colors.surfaceContainerLowest, borderWidth: 2, borderColor: Colors.border, borderStyle: 'dashed', borderRadius: BorderRadius.lg, height: 120, alignItems: 'center', justifyContent: 'center' },
-  photoUploadBoxActive: { borderStyle: 'solid', borderWidth: 1 },
-  uploadText: { fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize, color: Colors.outline, marginTop: Spacing.xs },
-  uploadedPhoto: { width: '100%', height: '100%', borderRadius: BorderRadius.lg - 2 },
-  photoHint: { fontFamily: Fonts.body, fontSize: 11, color: Colors.onSurfaceVariant, marginTop: 6, lineHeight: 16 },
+  photoSubLabel: { fontFamily: ScrapbookFonts.workSansBold, fontSize: 12.5, color: ScrapbookColors.ink, marginBottom: 6 },
+  photoUploadBox: {
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderStyle: 'dashed',
+    borderRadius: 16,
+    height: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  photoUploadBoxActive: { borderStyle: 'solid', borderWidth: 2.5 },
+  uploadText: { fontFamily: ScrapbookFonts.workSansMedium, fontSize: 13, color: ScrapbookColors.ink, marginTop: 4 },
+  uploadedPhoto: { width: '100%', height: '100%' },
+  photoHint: { fontFamily: ScrapbookFonts.workSansMedium, fontSize: 11, color: ScrapbookColors.ink, opacity: 0.65, marginTop: 6, lineHeight: 15 },
   
-  photoCounter: { fontFamily: Fonts.bodySemiBold, fontSize: 12, color: Colors.onSurfaceVariant },
-  foodPhotoWrapper: { width: 100, height: 100, borderRadius: BorderRadius.lg, marginRight: Spacing.md, overflow: 'hidden', position: 'relative' },
+  photoCounter: { fontFamily: ScrapbookFonts.monoBold, fontSize: 12, color: ScrapbookColors.ink },
+  foodPhotoWrapper: { width: 90, height: 90, borderRadius: 12, borderWidth: 2, borderColor: ScrapbookColors.ink, overflow: 'hidden', position: 'relative' },
   foodPhoto: { width: '100%', height: '100%' },
-  removePhotoBtn: { position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  coverBadge: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: Colors.primary, paddingVertical: 2, alignItems: 'center' },
-  coverBadgeText: { color: '#FFF', fontSize: 10, fontFamily: Fonts.bodySemiBold },
-  addFoodBtn: { width: 100, height: 100, borderRadius: BorderRadius.lg, backgroundColor: Colors.surfaceContainerLowest, borderWidth: 2, borderColor: Colors.border, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
-  addFoodText: { fontFamily: Fonts.body, fontSize: 12, color: Colors.outline, marginTop: 4 },
+  removePhotoBtn: { position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  coverBadge: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: ScrapbookColors.coral, paddingVertical: 2, alignItems: 'center' },
+  coverBadgeText: { color: '#FFF', fontSize: 9.5, fontFamily: ScrapbookFonts.bricolageExtraBold },
+  addFoodBtn: { width: 90, height: 90, borderRadius: 12, backgroundColor: ScrapbookColors.card, borderWidth: 2, borderColor: ScrapbookColors.ink, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  addFoodText: { fontFamily: ScrapbookFonts.workSansMedium, fontSize: 11, color: ScrapbookColors.ink, marginTop: 4 },
 
-  visibilityDescription: { fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurfaceVariant, marginBottom: Spacing.md, lineHeight: 20 },
-  visibilityOptions: { flexDirection: 'row', gap: Spacing.md },
-  visibilityBtn: { flex: 1, backgroundColor: Colors.surfaceContainerLowest, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.lg, padding: Spacing.md, alignItems: 'center', gap: Spacing.sm },
-  visibilityBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  visibilityBtnText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurface },
-  visibilityBtnTextActive: { color: Colors.onPrimary },
+  visibilityDescription: { fontFamily: ScrapbookFonts.workSansMedium, fontSize: 12.5, color: ScrapbookColors.ink, opacity: 0.7, marginBottom: 10, lineHeight: 17 },
+  visibilityOptions: { flexDirection: 'row', gap: 10 },
+  visibilityBtn: {
+    flex: 1,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 16,
+    padding: 12,
+    alignItems: 'center',
+    gap: 6,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 0,
+    elevation: 3,
+  },
+  visibilityBtnActive: { backgroundColor: ScrapbookColors.coral },
+  visibilityBtnText: { fontFamily: ScrapbookFonts.bricolageExtraBold, fontSize: 13, color: ScrapbookColors.ink },
+  visibilityBtnTextActive: { color: '#FFF' },
 
-  submitButton: { marginTop: Spacing.md },
+  submitBtn: {
+    backgroundColor: ScrapbookColors.coral,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 20,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 10,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  submitBtnText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 16,
+    color: '#FFF',
+  },
 });

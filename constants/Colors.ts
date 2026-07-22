@@ -69,6 +69,7 @@ export const ScrapbookColors = {
   coral: '#D32F2F', // Darker red for better contrast on kraft
   cobalt: '#2452C7',
   sunflower: '#FFC93C',
+  teal: '#3E9C8F',
   card: '#FBF3E1',
 };
 

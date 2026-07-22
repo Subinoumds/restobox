@@ -6,10 +6,10 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, LogBox, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, LogBox, Modal, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { GooglePlacesAutocomplete, GooglePlacesAutocompleteRef } from 'react-native-google-places-autocomplete';
 import { Button } from '../../components/ui/Button';
-import { BorderRadius, Colors, Fonts, FontSizes, Shadows, Spacing } from '../../constants/Colors';
+import { BorderRadius, Colors, Fonts, FontSizes, Shadows, Spacing, ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { useAlert } from '../../contexts/AlertContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -29,6 +29,9 @@ export default function ProfileScreen() {
   const queryClient = useQueryClient();
   const [showGradesModal, setShowGradesModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   const [editPseudo, setEditPseudo] = useState('');
   const [editCity, setEditCity] = useState('');
@@ -178,24 +181,28 @@ export default function ProfileScreen() {
   };
 
   const changePassword = () => {
-    Alert.prompt(
-      'Nouveau mot de passe',
-      'Entrez votre nouveau mot de passe (min. 6 caractères)',
-      async (newPassword) => {
-        if (!newPassword || newPassword.length < 6) {
-          showAlert('Erreur', 'Le mot de passe doit faire au moins 6 caractères.');
-          return;
-        }
-        const { error } = await supabase.auth.updateUser({ password: newPassword });
-        if (error) {
-          showAlert('Erreur', error.message);
-        } else {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          showAlert('Succès', 'Mot de passe modifié !');
-        }
-      },
-      'secure-text'
-    );
+    setNewPassword('');
+    setShowPasswordModal(true);
+  };
+
+  const handleChangePassword = async () => {
+    if (!newPassword || newPassword.length < 6) {
+      showAlert('Erreur', 'Le mot de passe doit faire au moins 6 caractères.');
+      return;
+    }
+    try {
+      setIsChangingPassword(true);
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showAlert('Succès', 'Mot de passe modifié avec succès !');
+      setShowPasswordModal(false);
+      setNewPassword('');
+    } catch (e: any) {
+      showAlert('Erreur', e.message || 'Impossible de modifier le mot de passe.');
+    } finally {
+      setIsChangingPassword(false);
+    }
   };
 
   const handleSignOut = () => {
@@ -215,14 +222,21 @@ export default function ProfileScreen() {
   }
 
   return (
-    <>
+    <SafeAreaView style={styles.device}>
+      {/* Topbar */}
+      <View style={styles.topbar}>
+        <Text style={styles.wordmark}>Profil</Text>
+      </View>
+
       <ScrollView
-        style={styles.container}
+        style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} />}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={ScrapbookColors.ink} />}
       >
-        <View style={styles.header}>
-          <TouchableOpacity onPress={changeAvatar} style={styles.avatarContainer} disabled={isUploadingAvatar}>
+        {/* Avatar Zone */}
+        <View style={styles.avatarzone}>
+          <TouchableOpacity onPress={changeAvatar} style={styles.avatarWrap} disabled={isUploadingAvatar} activeOpacity={0.85}>
             {profile.avatar_url && !avatarError ? (
               <Image
                 source={{ uri: profile.avatar_url }}
@@ -232,18 +246,18 @@ export default function ProfileScreen() {
                 onError={() => setAvatarError(true)}
               />
             ) : (
-              <View style={styles.avatarPlaceholder}>
+              <View style={styles.avatar}>
                 <Text style={styles.avatarInitial}>{profile.pseudo.charAt(0).toUpperCase()}</Text>
               </View>
             )}
 
             {isUploadingAvatar ? (
-              <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.6)', borderRadius: 45, justifyContent: 'center', alignItems: 'center' }]}>
-                <ActivityIndicator size="small" color={Colors.primary} />
+              <View style={[StyleSheet.absoluteFill, styles.avatarLoadingOverlay]}>
+                <ActivityIndicator size="small" color="#FFF" />
               </View>
             ) : (
-              <View style={styles.avatarEditBadge}>
-                <MaterialIcons name="camera-alt" size={14} color={Colors.onPrimary} />
+              <View style={styles.camBadge}>
+                <MaterialIcons name="photo-camera" size={15} color="#FFF" />
               </View>
             )}
           </TouchableOpacity>
@@ -251,161 +265,173 @@ export default function ProfileScreen() {
           <Text style={styles.pseudo}>{profile.pseudo}</Text>
 
           <TouchableOpacity
-            style={[styles.gradeBadge, { backgroundColor: currentGrade.color + '18', borderColor: currentGrade.color + '40' }]}
+            style={styles.gradeBadge}
             onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowGradesModal(true); }}
+            activeOpacity={0.8}
           >
-            <Text style={styles.gradeEmoji}>{currentGrade.icon}</Text>
-            <Text style={[styles.gradeTitle, { color: currentGrade.color }]}>{currentGrade.title}</Text>
-            <MaterialIcons name="info-outline" size={14} color={currentGrade.color} />
-          </TouchableOpacity>
-
-          {nextGrade && (
-            <View style={styles.progressSection}>
-              <View style={styles.progressBarBg}>
-                <View style={[styles.progressBarFill, { width: `${Math.min(progress * 100, 100)}%`, backgroundColor: currentGrade.color }]} />
-              </View>
-              <Text style={styles.progressText}>
-                Encore {nextGrade.min - visitCount} restos pour {nextGrade.title}
-              </Text>
-            </View>
-          )}
-
-          {profile.main_city && (
-            <View style={styles.cityBadge}>
-              <MaterialIcons name="location-on" size={14} color={Colors.onSurfaceVariant} />
-              <Text style={styles.cityText}>{profile.main_city}</Text>
-            </View>
-          )}
-        </View>
-
-        <View style={styles.statsContainer}>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{stats?.total_distinct_restaurants || 0}</Text>
-            <Text style={styles.statLabel}>Restos{'\n'}Différents</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{stats?.total_cities || 0}</Text>
-            <Text style={styles.statLabel}>Villes{'\n'}Explorées</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{Number(stats?.avg_rating_given || 0).toFixed(1)}</Text>
-            <Text style={styles.statLabel}>Note{'\n'}Moyenne</Text>
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Mon compte</Text>
-          <TouchableOpacity style={styles.menuItem} onPress={openEditModal}>
-            <View style={styles.menuItemLeft}>
-              <View style={[styles.iconContainer, { backgroundColor: Colors.primaryContainer }]}>
-                <MaterialIcons name="edit" size={20} color={Colors.onPrimaryContainer} />
-              </View>
-              <View>
-                <Text style={styles.menuItemText}>Modifier mon profil</Text>
-                <Text style={styles.menuItemSubtext}>Pseudo, ville, visibilité</Text>
-              </View>
-            </View>
-            <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.menuItem} onPress={changeAvatar}>
-            <View style={styles.menuItemLeft}>
-              <View style={[styles.iconContainer, { backgroundColor: Colors.secondaryContainer }]}>
-                <MaterialIcons name="photo-camera" size={20} color={Colors.onSecondaryContainer} />
-              </View>
-              <Text style={styles.menuItemText}>Changer ma photo</Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.menuItem} onPress={changePassword}>
-            <View style={styles.menuItemLeft}>
-              <View style={[styles.iconContainer, { backgroundColor: Colors.errorContainer }]}>
-                <MaterialIcons name="lock" size={20} color={Colors.onErrorContainer} />
-              </View>
-              <Text style={styles.menuItemText}>Changer mon mot de passe</Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.menuItem} onPress={() => setShowDeleteModal1(true)}>
-            <View style={styles.menuItemLeft}>
-              <View style={[styles.iconContainer, { backgroundColor: Colors.error + '15' }]}>
-                <MaterialIcons name="delete-outline" size={20} color={Colors.error} />
-              </View>
-              <Text style={[styles.menuItemText, { color: Colors.error }]}>Supprimer mon compte</Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={24} color={Colors.error} />
+            <MaterialIcons name="restaurant" size={16} color={ScrapbookColors.coral} />
+            <Text style={styles.gradeName}>{currentGrade.title}</Text>
+            <MaterialIcons name="info-outline" size={15} color={ScrapbookColors.ink} style={{ opacity: 0.5 }} />
           </TouchableOpacity>
         </View>
 
-        {profile.is_admin && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Administration</Text>
-            <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/admin/moderation')}>
-              <View style={styles.menuItemLeft}>
-                <View style={[styles.iconContainer, { backgroundColor: Colors.primaryContainer }]}>
-                  <MaterialIcons name="admin-panel-settings" size={20} color={Colors.onPrimaryContainer} />
-                </View>
-                <Text style={styles.menuItemText}>Panel Modération</Text>
-              </View>
-              <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
-            </TouchableOpacity>
+        {/* Progress Zone */}
+        {nextGrade && (
+          <View style={styles.progressZone}>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${Math.min(progress * 100, 100)}%` }]} />
+            </View>
+            <Text style={styles.progressCaption}>
+              encore {nextGrade.min - visitCount} restos pour {nextGrade.title} !
+            </Text>
           </View>
         )}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Autres</Text>
-          <TouchableOpacity style={styles.menuItem} onPress={() => setShowGradesModal(true)}>
-            <View style={styles.menuItemLeft}>
-              <View style={[styles.iconContainer, { backgroundColor: '#F59E0B' + '20' }]}>
-                <MaterialIcons name="military-tech" size={20} color="#F59E0B" />
-              </View>
-              <Text style={styles.menuItemText}>Système de Grades</Text>
+        {/* Location Badge */}
+        {profile.main_city ? (
+          <View style={styles.locchipCenter}>
+            <View style={styles.locchip}>
+              <MaterialIcons name="location-on" size={13} color={ScrapbookColors.coral} />
+              <Text style={styles.locchipText}>{profile.main_city}</Text>
             </View>
-            <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
+          </View>
+        ) : null}
+
+        {/* Stats Row */}
+        <View style={styles.statsrow}>
+          <View style={[styles.statcard, { transform: [{ rotate: '-1.2deg' }] }]}>
+            <Text style={styles.statNum}>{stats?.total_distinct_restaurants || 0}</Text>
+            <Text style={styles.statLabel}>Restos{'\n'}différents</Text>
+          </View>
+          <View style={[styles.statcard, { transform: [{ rotate: '1deg' }] }]}>
+            <Text style={styles.statNum}>{stats?.total_cities || 0}</Text>
+            <Text style={styles.statLabel}>Villes{'\n'}explorées</Text>
+          </View>
+          <View style={[styles.statcard, { transform: [{ rotate: '-0.6deg' }] }]}>
+            <Text style={styles.statNum}>{Number(stats?.avg_rating_given || 0).toFixed(1)}</Text>
+            <Text style={styles.statLabel}>Note{'\n'}moyenne</Text>
+          </View>
+        </View>
+
+        {/* Section: Mon Compte */}
+        <Text style={styles.sectionLabel}>Mon compte</Text>
+        <View style={styles.listcard}>
+          <TouchableOpacity style={styles.listrow} onPress={openEditModal} activeOpacity={0.7}>
+            <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.coral }]}>
+              <MaterialIcons name="edit" size={16} color="#FFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Modifier mon profil</Text>
+              <Text style={styles.rowSub}>Pseudo, ville, visibilité</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.menuItem} onPress={() => Linking.openURL('https://miamboxd.netlify.app/')}>
-            <View style={styles.menuItemLeft}>
-              <View style={[styles.iconContainer, { backgroundColor: Colors.surfaceContainerHigh }]}>
-                <MaterialIcons name="gavel" size={20} color={Colors.onSurfaceVariant} />
-              </View>
-              <Text style={styles.menuItemText}>Conditions d'Utilisation</Text>
+          <TouchableOpacity style={styles.listrow} onPress={changeAvatar} activeOpacity={0.7}>
+            <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.teal }]}>
+              <MaterialIcons name="photo-camera" size={16} color="#FFF" />
             </View>
-            <MaterialIcons name="open-in-new" size={20} color={Colors.outline} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Changer ma photo</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.menuItem} onPress={() => Linking.openURL('https://miamboxd.netlify.app/')}>
-            <View style={styles.menuItemLeft}>
-              <View style={[styles.iconContainer, { backgroundColor: Colors.surfaceContainerHigh }]}>
-                <MaterialIcons name="privacy-tip" size={20} color={Colors.onSurfaceVariant} />
-              </View>
-              <Text style={styles.menuItemText}>Politique de Confidentialité</Text>
+          <TouchableOpacity style={styles.listrow} onPress={changePassword} activeOpacity={0.7}>
+            <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.sunflower }]}>
+              <MaterialIcons name="lock" size={16} color={ScrapbookColors.ink} />
             </View>
-            <MaterialIcons name="open-in-new" size={20} color={Colors.outline} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Changer mon mot de passe</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.listrow} onPress={() => setShowDeleteModal1(true)} activeOpacity={0.7}>
+            <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.card, borderColor: ScrapbookColors.coral }]}>
+              <MaterialIcons name="delete-outline" size={16} color={ScrapbookColors.coral} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: ScrapbookColors.coral }]}>Supprimer mon compte</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.coral} style={{ opacity: 0.6 }} />
           </TouchableOpacity>
         </View>
 
-        <View style={styles.footer}>
-          <Button title="Se déconnecter" variant="outline" onPress={handleSignOut} icon="logout" fullWidth />
+        {/* Section: Administration (if admin) */}
+        {profile.is_admin && (
+          <>
+            <Text style={styles.sectionLabel}>Administration</Text>
+            <View style={styles.listcard}>
+              <TouchableOpacity style={styles.listrow} onPress={() => router.push('/admin/moderation')} activeOpacity={0.7}>
+                <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.cobalt }]}>
+                  <MaterialIcons name="admin-panel-settings" size={16} color="#FFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>Panel Modération</Text>
+                </View>
+                <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
+
+        {/* Section: Autres */}
+        <Text style={styles.sectionLabel}>Autres</Text>
+        <View style={styles.listcard}>
+          <TouchableOpacity style={styles.listrow} onPress={() => setShowGradesModal(true)} activeOpacity={0.7}>
+            <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.sunflower }]}>
+              <MaterialIcons name="star" size={16} color={ScrapbookColors.ink} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Système de grades</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.listrow} onPress={() => Linking.openURL('https://miamboxd.netlify.app/')} activeOpacity={0.7}>
+            <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.card }]}>
+              <MaterialIcons name="gavel" size={16} color={ScrapbookColors.ink} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Conditions d'utilisation</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.listrow} onPress={() => Linking.openURL('https://miamboxd.netlify.app/')} activeOpacity={0.7}>
+            <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.cobalt }]}>
+              <MaterialIcons name="security" size={16} color="#FFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Politique de confidentialité</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
+          </TouchableOpacity>
         </View>
+
+        {/* Logout Button */}
+        <TouchableOpacity style={styles.logout} onPress={handleSignOut} activeOpacity={0.8}>
+          <MaterialIcons name="logout" size={18} color={ScrapbookColors.coral} />
+          <Text style={styles.logoutText}>Se déconnecter</Text>
+        </TouchableOpacity>
       </ScrollView>
 
+      {/* Modal: Grades */}
       <Modal visible={showGradesModal} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Système de Grades</Text>
               <TouchableOpacity onPress={() => setShowGradesModal(false)}>
-                <MaterialIcons name="close" size={24} color={Colors.onSurface} />
+                <MaterialIcons name="close" size={24} color={ScrapbookColors.ink} />
               </TouchableOpacity>
             </View>
             <ScrollView style={styles.gradesList}>
               {GRADES.map((grade, index) => {
                 const isActive = currentGrade.index >= index;
                 return (
-                  <View key={grade.title} style={[styles.gradeRow, isActive && { backgroundColor: grade.color + '10', borderColor: grade.color + '30' }]}>
+                  <View key={grade.title} style={[styles.gradeRow, isActive && { backgroundColor: grade.color + '18', borderColor: grade.color }]}>
                     <Text style={styles.gradeRowEmoji}>{grade.icon}</Text>
                     <View style={styles.gradeRowContent}>
                       <View style={styles.gradeRowHeader}>
@@ -427,6 +453,7 @@ export default function ProfileScreen() {
         </View>
       </Modal>
 
+      {/* Modal: Edit Profile */}
       <Modal visible={showEditModal} animationType="slide" transparent>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -436,7 +463,7 @@ export default function ProfileScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Modifier mon profil</Text>
               <TouchableOpacity onPress={() => setShowEditModal(false)}>
-                <MaterialIcons name="close" size={24} color={Colors.onSurface} />
+                <MaterialIcons name="close" size={24} color={ScrapbookColors.ink} />
               </TouchableOpacity>
             </View>
 
@@ -448,7 +475,7 @@ export default function ProfileScreen() {
                   value={editPseudo}
                   onChangeText={setEditPseudo}
                   placeholder="Votre pseudo"
-                  placeholderTextColor={Colors.onSurfaceVariant}
+                  placeholderTextColor={ScrapbookColors.ink + '60'}
                 />
               </View>
 
@@ -466,7 +493,7 @@ export default function ProfileScreen() {
                       setEditCity(text);
                       setIsCitySelected(false);
                     },
-                    placeholderTextColor: Colors.onSurfaceVariant,
+                    placeholderTextColor: ScrapbookColors.ink + '60',
                   }}
                   query={{
                     key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
@@ -477,7 +504,7 @@ export default function ProfileScreen() {
                   styles={{
                     textInput: [styles.formInput, { marginBottom: 0 }],
                     container: { flex: 0 },
-                    listView: { position: 'absolute', top: 52, zIndex: 1000, width: '100%', backgroundColor: Colors.surfaceContainerLowest, elevation: 5, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border }
+                    listView: { position: 'absolute', top: 52, zIndex: 1000, width: '100%', backgroundColor: ScrapbookColors.card, elevation: 5, borderRadius: 12, borderWidth: 2, borderColor: ScrapbookColors.ink }
                   }}
                   fetchDetails={false}
                   enablePoweredByContainer={false}
@@ -485,7 +512,7 @@ export default function ProfileScreen() {
                   keepResultsAfterBlur={true}
                 />
                 {!isCitySelected && editCity.length > 0 && (
-                  <Text style={{ color: Colors.error, fontSize: FontSizes.labelMd.fontSize, marginTop: 4 }}>
+                  <Text style={{ color: ScrapbookColors.coral, fontSize: 12, marginTop: 4, fontFamily: ScrapbookFonts.workSansMedium }}>
                     Veuillez sélectionner une ville dans la liste.
                   </Text>
                 )}
@@ -498,14 +525,14 @@ export default function ProfileScreen() {
                     style={[styles.visibilityOption, editIsPublic && styles.visibilityOptionActive]}
                     onPress={() => setEditIsPublic(true)}
                   >
-                    <MaterialIcons name="public" size={18} color={editIsPublic ? Colors.onPrimary : Colors.onSurfaceVariant} />
+                    <MaterialIcons name="public" size={18} color={editIsPublic ? '#FFF' : ScrapbookColors.ink} />
                     <Text style={[styles.visibilityText, editIsPublic && styles.visibilityTextActive]}>Public</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.visibilityOption, !editIsPublic && styles.visibilityOptionActive]}
                     onPress={() => setEditIsPublic(false)}
                   >
-                    <MaterialIcons name="visibility-off" size={18} color={!editIsPublic ? Colors.onPrimary : Colors.onSurfaceVariant} />
+                    <MaterialIcons name="visibility-off" size={18} color={!editIsPublic ? '#FFF' : ScrapbookColors.ink} />
                     <Text style={[styles.visibilityText, !editIsPublic && styles.visibilityTextActive]}>Privé</Text>
                   </TouchableOpacity>
                 </View>
@@ -517,16 +544,55 @@ export default function ProfileScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* Modal: Password */}
+      <Modal visible={showPasswordModal} animationType="slide" transparent>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
+          <View style={[styles.modalContent, { height: 'auto', maxHeight: '80%' }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Changer mon mot de passe</Text>
+              <TouchableOpacity onPress={() => { setShowPasswordModal(false); setNewPassword(''); }}>
+                <MaterialIcons name="close" size={24} color={ScrapbookColors.ink} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <View style={styles.formGroup}>
+                <Text style={styles.formLabel}>Nouveau mot de passe</Text>
+                <TextInput
+                  style={styles.formInput}
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  placeholder="Min. 6 caractères"
+                  placeholderTextColor={ScrapbookColors.ink + '60'}
+                  secureTextEntry
+                />
+              </View>
+
+              <Button
+                title="Modifier le mot de passe"
+                onPress={handleChangePassword}
+                loading={isChangingPassword}
+                fullWidth
+                style={{ marginTop: Spacing.sm }}
+              />
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       {/* Delete Modal 1 */}
       <Modal visible={showDeleteModal1} animationType="fade" transparent>
         <View style={styles.alertOverlay}>
           <View style={styles.alertBox}>
-            <MaterialIcons name="warning" size={48} color={Colors.error} style={{ marginBottom: Spacing.md }} />
+            <MaterialIcons name="warning" size={44} color={ScrapbookColors.coral} style={{ marginBottom: 12 }} />
             <Text style={styles.alertTitle}>Supprimer mon compte</Text>
             <Text style={styles.alertMessage}>Êtes-vous sûr de vouloir supprimer votre compte ? Cette action est irréversible et supprimera toutes vos données.</Text>
             <View style={styles.alertButtons}>
               <Button title="Annuler" variant="outline" onPress={() => setShowDeleteModal1(false)} style={{ flex: 1 }} />
-              <Button title="Oui, supprimer" onPress={() => { setShowDeleteModal1(false); setShowDeleteModal2(true); }} style={{ flex: 1, backgroundColor: Colors.error }} />
+              <Button title="Oui, supprimer" onPress={() => { setShowDeleteModal1(false); setShowDeleteModal2(true); }} style={{ flex: 1, backgroundColor: ScrapbookColors.coral }} />
             </View>
           </View>
         </View>
@@ -555,115 +621,463 @@ export default function ProfileScreen() {
                   onPress={handleDeleteAccount}
                   loading={isDeleting}
                   disabled={deleteConfirmationText !== 'Confirmer'}
-                  style={{ flex: 1, backgroundColor: deleteConfirmationText === 'Confirmer' ? Colors.error : Colors.onSurfaceVariant }}
+                  style={{ flex: 1, backgroundColor: deleteConfirmationText === 'Confirmer' ? ScrapbookColors.coral : ScrapbookColors.ink + '40' }}
                 />
               </View>
             </View>
           </KeyboardAvoidingView>
         </View>
       </Modal>
-
-    </>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.surfaceCream },
-  scrollContent: { paddingTop: 100, paddingBottom: 100 },
-  centerContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surfaceCream, padding: Spacing.xl },
-  message: { fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize, marginBottom: Spacing.lg },
-
-  header: { alignItems: 'center', padding: Spacing.xl, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  avatarContainer: { position: 'relative', marginBottom: Spacing.md },
-  avatar: { width: 90, height: 90, borderRadius: 45, backgroundColor: Colors.surfaceContainerHigh },
-  avatarPlaceholder: { width: 90, height: 90, borderRadius: 45, backgroundColor: Colors.surfaceContainerHigh, alignItems: 'center', justifyContent: 'center' },
-  avatarInitial: { color: Colors.primary, fontFamily: Fonts.heading, fontSize: 40 },
-  avatarEditBadge: {
-    position: 'absolute', bottom: 0, right: 0,
-    width: 30, height: 30, borderRadius: 15,
-    backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 2, borderColor: Colors.surface,
+  device: {
+    flex: 1,
+    backgroundColor: ScrapbookColors.kraft,
   },
-  pseudo: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.onSurface, marginBottom: Spacing.xs },
+  topbar: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 6,
+    zIndex: 2,
+  },
+  wordmark: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 24,
+    color: ScrapbookColors.ink,
+    textAlign: 'center',
+  },
+  scroll: {
+    flex: 1,
+    zIndex: 2,
+  },
+  scrollContent: {
+    paddingBottom: 120,
+  },
+  centerContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: ScrapbookColors.kraft,
+    padding: Spacing.xl,
+  },
+  message: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 16,
+    color: ScrapbookColors.ink,
+    marginBottom: Spacing.lg,
+  },
+
+  avatarzone: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 6,
+  },
+  avatarWrap: {
+    position: 'relative',
+  },
+  avatar: {
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    backgroundColor: ScrapbookColors.cobalt,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 4,
+    overflow: 'hidden',
+  },
+  avatarInitial: {
+    color: '#FFF',
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 40,
+  },
+  avatarLoadingOverlay: {
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    borderRadius: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  camBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -4,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: ScrapbookColors.coral,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  pseudo: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 19,
+    color: ScrapbookColors.ink,
+    marginTop: 12,
+  },
 
   gradeBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: Spacing.md, paddingVertical: 8,
-    borderRadius: BorderRadius.full, borderWidth: 1.5, marginBottom: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 0,
+    elevation: 3,
   },
-  gradeEmoji: { fontSize: 18 },
-  gradeTitle: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelLg.fontSize },
+  gradeName: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 13.5,
+    color: ScrapbookColors.ink,
+  },
 
-  progressSection: { width: '80%', alignItems: 'center', marginBottom: Spacing.md },
-  progressBarBg: { width: '100%', height: 6, backgroundColor: Colors.surfaceContainer, borderRadius: 3, overflow: 'hidden', marginBottom: 6 },
-  progressBarFill: { height: '100%', borderRadius: 3 },
-  progressText: { fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant, textAlign: 'center' },
+  progressZone: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 4,
+    alignItems: 'center',
+  },
+  progressTrack: {
+    width: '100%',
+    height: 10,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: ScrapbookColors.coral,
+  },
+  progressCaption: {
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 17,
+    color: ScrapbookColors.ink,
+    marginTop: 8,
+  },
 
-  cityBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.surfaceContainer, paddingHorizontal: Spacing.sm, paddingVertical: 4, borderRadius: BorderRadius.full },
-  cityText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant, marginLeft: 4 },
+  locchipCenter: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    paddingBottom: 4,
+  },
+  locchip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  locchipText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
+  },
 
-  statsContainer: { flexDirection: 'row', justifyContent: 'space-between', padding: Spacing.containerMargin, gap: Spacing.sm },
-  statCard: { flex: 1, backgroundColor: Colors.surfaceContainerLowest, padding: Spacing.md, borderRadius: BorderRadius.xl, alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
-  statValue: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.primary, marginBottom: 4 },
-  statLabel: { fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant, textAlign: 'center' },
+  statsrow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 6,
+  },
+  statcard: {
+    flex: 1,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 12,
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 0,
+    elevation: 3,
+  },
+  statNum: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 22,
+    color: ScrapbookColors.coral,
+  },
+  statLabel: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 10,
+    color: ScrapbookColors.ink,
+    opacity: 0.7,
+    marginTop: 3,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
 
-  section: { marginTop: Spacing.md, paddingHorizontal: Spacing.containerMargin },
-  sectionTitle: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.titleLg.fontSize, color: Colors.onSurface, marginBottom: Spacing.sm },
-  menuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.surfaceContainerLowest, padding: Spacing.md, borderRadius: BorderRadius.lg, marginBottom: Spacing.sm, borderWidth: 1, borderColor: Colors.border },
-  menuItemLeft: { flexDirection: 'row', alignItems: 'center' },
-  iconContainer: { width: 36, height: 36, borderRadius: BorderRadius.full, backgroundColor: Colors.surfaceContainer, alignItems: 'center', justifyContent: 'center', marginRight: Spacing.md },
-  menuItemText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurface },
-  menuItemSubtext: { fontFamily: Fonts.body, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant },
-  footer: { padding: Spacing.containerMargin, marginTop: Spacing.xl, marginBottom: Spacing.xl * 2 },
+  sectionLabel: {
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 21,
+    color: ScrapbookColors.ink,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 8,
+  },
 
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  listcard: {
+    marginHorizontal: 20,
+    marginBottom: 12,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 0,
+    elevation: 3,
+  },
+  listrow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderBottomWidth: 1.5,
+    borderBottomColor: 'rgba(36, 28, 20, 0.25)',
+    borderStyle: 'dashed',
+  },
+  rowIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+  },
+  rowTitle: {
+    fontFamily: ScrapbookFonts.workSansBold,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
+  },
+  rowSub: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
+    opacity: 0.6,
+    marginTop: 1,
+  },
+
+  logout: {
+    marginHorizontal: 20,
+    marginTop: 18,
+    marginBottom: 10,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.coral,
+    borderRadius: 20,
+    paddingVertical: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  logoutText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 14,
+    color: ScrapbookColors.coral,
+  },
+
+  // Modals
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
   modalContent: {
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderTopLeftRadius: BorderRadius.xl * 2,
-    borderTopRightRadius: BorderRadius.xl * 2,
+    backgroundColor: ScrapbookColors.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
     padding: Spacing.xl,
-    maxHeight: '85%',
+    height: '75%',
   },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.md },
-  modalTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.onSurface },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  modalTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 20,
+    color: ScrapbookColors.ink,
+  },
 
-  gradesList: { flex: 1 },
+  gradesList: {
+    flex: 1,
+  },
   gradeRow: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md,
-    padding: Spacing.md, borderRadius: BorderRadius.lg,
-    marginBottom: Spacing.sm, borderWidth: 1, borderColor: Colors.border,
-    backgroundColor: Colors.surfaceContainerLowest,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.md,
+    padding: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    marginBottom: Spacing.sm,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    backgroundColor: ScrapbookColors.card,
   },
-  gradeRowEmoji: { fontSize: 32, marginTop: 2 },
-  gradeRowContent: { flex: 1 },
-  gradeRowHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  gradeRowTitle: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurface },
-  gradeRowDesc: { fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurfaceVariant, marginTop: 4, lineHeight: 20 },
-  gradeRowMin: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelMd.fontSize, color: Colors.onSurfaceVariant, marginTop: 6 },
-  currentBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: BorderRadius.full },
-  currentBadgeText: { fontFamily: Fonts.bodySemiBold, fontSize: 11, color: '#FFFFFF' },
+  gradeRowEmoji: {
+    fontSize: 32,
+    marginTop: 2,
+  },
+  gradeRowContent: {
+    flex: 1,
+  },
+  gradeRowHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  gradeRowTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 15,
+    color: ScrapbookColors.ink,
+  },
+  gradeRowDesc: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12.5,
+    color: ScrapbookColors.ink,
+    opacity: 0.8,
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  gradeRowMin: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
+    opacity: 0.6,
+    marginTop: 6,
+  },
+  currentBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.full,
+  },
+  currentBadgeText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 11,
+    color: '#FFFFFF',
+  },
 
-  formGroup: { marginBottom: Spacing.lg },
-  formLabel: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.labelLg.fontSize, color: Colors.onSurface, marginBottom: Spacing.xs },
+  formGroup: {
+    marginBottom: Spacing.lg,
+  },
+  formLabel: {
+    fontFamily: ScrapbookFonts.workSansBold,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
+    marginBottom: Spacing.xs,
+  },
   formInput: {
-    backgroundColor: Colors.surfaceContainer, borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md, paddingVertical: 14,
-    fontFamily: Fonts.body, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurface,
-    borderWidth: 1, borderColor: Colors.border,
+    backgroundColor: ScrapbookColors.card,
+    borderRadius: BorderRadius.lg,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 12,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
   },
-  visibilityRow: { flexDirection: 'row', gap: Spacing.sm },
+  visibilityRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
   visibilityOption: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 12, borderRadius: BorderRadius.lg,
-    backgroundColor: Colors.surfaceContainer, borderWidth: 1, borderColor: Colors.border,
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: BorderRadius.lg,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
   },
-  visibilityOptionActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  visibilityText: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.bodyMd.fontSize, color: Colors.onSurfaceVariant },
-  visibilityTextActive: { color: Colors.onPrimary },
+  visibilityOptionActive: {
+    backgroundColor: ScrapbookColors.coral,
+  },
+  visibilityText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
+  },
+  visibilityTextActive: {
+    color: '#FFF',
+  },
 
-  alertOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl },
-  alertBox: { width: '100%', backgroundColor: Colors.surfaceContainerLowest, borderRadius: BorderRadius.xl, padding: Spacing.xl, alignItems: 'center', ...Shadows.card },
-  alertTitle: { fontFamily: Fonts.heading, fontSize: FontSizes.headlineMd.fontSize, color: Colors.onSurface, marginBottom: Spacing.sm, textAlign: 'center' },
-  alertMessage: { fontFamily: Fonts.body, fontSize: FontSizes.bodyLg.fontSize, color: Colors.onSurfaceVariant, textAlign: 'center', marginBottom: Spacing.xl },
-  alertButtons: { flexDirection: 'row', gap: Spacing.md, width: '100%' },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  alertBox: {
+    width: '100%',
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 3,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 20,
+    padding: Spacing.xl,
+    alignItems: 'center',
+  },
+  alertTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 20,
+    color: ScrapbookColors.ink,
+    marginBottom: Spacing.sm,
+    textAlign: 'center',
+  },
+  alertMessage: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
+    opacity: 0.8,
+    textAlign: 'center',
+    marginBottom: Spacing.xl,
+    lineHeight: 18,
+  },
+  alertButtons: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    width: '100%',
+  },
 });

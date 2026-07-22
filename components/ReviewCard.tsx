@@ -11,7 +11,7 @@ export interface ReviewCardProps {
   userAvatar: string | null;
   timeAgo: string;
   status: 'valide' | 'en_attente' | 'rejete';
-  photoUrl: string;
+  photoUrl?: string | null;
   restaurantName: string;
   rating: number;
   reviewText?: string | null;
@@ -53,6 +53,7 @@ export function ReviewCard({
   const displayOnUserPress = isAnonymous ? undefined : onUserPress;
 
   const handlePhotoPress = () => {
+    if (!photoUrl) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setIsPhotoModalVisible(true);
   };
@@ -133,35 +134,40 @@ export function ReviewCard({
         )}
       </View>
 
-      {/* Polaroid Content */}
-      <TouchableOpacity 
-        activeOpacity={0.95} 
-        onPress={photoUrl ? handlePhotoPress : undefined}
-        style={[styles.polaroid, { transform: [{ rotate: polaroidRotation }] }]}
-      >
-        {/* The tape piece at the top */}
-        <View style={styles.polaroidTape} />
+      {/* Content: Photo Polaroid OR Text-Only Card */}
+      {photoUrl ? (
+        <TouchableOpacity 
+          activeOpacity={0.95} 
+          onPress={handlePhotoPress}
+          style={[styles.polaroid, { transform: [{ rotate: polaroidRotation }] }]}
+        >
+          {/* Tape piece at top */}
+          <View style={styles.polaroidTape} />
 
-        <View style={styles.feedPhoto}>
-          {photoUrl ? (
+          <View style={styles.feedPhoto}>
             <Image 
               source={{ uri: photoUrl }} 
               style={StyleSheet.absoluteFill} 
               transition={300}
               contentFit="cover"
             />
-          ) : (
-             <View style={styles.feedPhotoPlaceholder}>
-               <MaterialIcons name="restaurant" size={48} color={ScrapbookColors.ink} style={{ opacity: 0.2 }} />
-             </View>
-          )}
+          </View>
 
+          {/* Dynamically expanding bottom caption area */}
+          <View style={styles.captionContainer}>
+            <Text style={styles.captionText}>
+              {reviewText ? reviewText : "Miam !"}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      ) : (
+        <View style={[styles.textOnlyCard, { transform: [{ rotate: polaroidRotation }] }]}>
+          <View style={styles.polaroidTape} />
+          <Text style={styles.textOnlyCardContent}>
+            {reviewText ? reviewText : "Miam !"}
+          </Text>
         </View>
-
-        <Text style={styles.caption} numberOfLines={2}>
-          {reviewText ? reviewText : "Miam !"}
-        </Text>
-      </TouchableOpacity>
+      )}
 
       {/* Footer Info */}
       <View style={styles.restoRow}>
@@ -234,7 +240,7 @@ export function ReviewCard({
 
 const styles = StyleSheet.create({
   feedItem: {
-    marginBottom: 30,
+    marginBottom: 28,
     marginTop: 14,
     marginHorizontal: 18,
     position: 'relative',
@@ -262,7 +268,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   avatarInitial: {
-    fontFamily: ScrapbookFonts.bricolage,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
     fontSize: 15,
     color: '#fff',
   },
@@ -273,7 +279,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   when: {
-    fontFamily: ScrapbookFonts.workSans,
+    fontFamily: ScrapbookFonts.workSansMedium,
     fontSize: 12,
     color: ScrapbookColors.ink,
     opacity: 0.6,
@@ -282,13 +288,15 @@ const styles = StyleSheet.create({
   polaroid: {
     backgroundColor: ScrapbookColors.card,
     padding: 12,
-    paddingBottom: 56, // Extra space for the polaroid look
-    borderRadius: 2,
+    borderRadius: 8,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
     shadowColor: ScrapbookColors.ink,
-    shadowOffset: { width: 5, height: 6 },
-    shadowOpacity: 0.28,
+    shadowOffset: { width: 4, height: 5 },
+    shadowOpacity: 0.25,
     shadowRadius: 0,
     elevation: 4,
+    position: 'relative',
   },
   polaroidTape: {
     position: 'absolute',
@@ -304,55 +312,44 @@ const styles = StyleSheet.create({
   },
   feedPhoto: {
     width: '100%',
-    aspectRatio: 1, // Perfectly square photo for true Polaroid vibe
-    borderRadius: 1,
+    aspectRatio: 1,
+    borderRadius: 4,
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.06)', // Subtle inner depth
+    borderColor: 'rgba(0,0,0,0.08)',
     overflow: 'hidden',
-    backgroundColor: ScrapbookColors.kraftDark, // Placeholder gradient analog
+    backgroundColor: ScrapbookColors.kraftDark,
     position: 'relative',
   },
-  feedPhotoPlaceholder: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
+  captionContainer: {
+    paddingTop: 14,
+    paddingHorizontal: 6,
+    paddingBottom: 8,
   },
-  sticker: {
-    position: 'absolute',
-    top: 14,
-    right: 14,
-    width: 82,
-    height: 82,
-    borderRadius: 41,
-    backgroundColor: ScrapbookColors.coral,
-    borderWidth: 3,
-    borderColor: ScrapbookColors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    transform: [{ rotate: '9deg' }],
-    shadowColor: '#000',
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 0,
-    elevation: 5,
-  },
-  stickerText: {
-    fontFamily: ScrapbookFonts.bricolageExtraBold,
-    fontSize: 11,
-    color: '#fff',
-    textAlign: 'center',
-    lineHeight: 13,
-    textTransform: 'uppercase',
-  },
-  caption: {
-    position: 'absolute',
-    bottom: 16,
-    left: 16,
-    right: 16,
+  captionText: {
     fontFamily: ScrapbookFonts.caveat,
-    fontSize: 24,
+    fontSize: 26,
     color: ScrapbookColors.ink,
-    lineHeight: 24,
+    lineHeight: 28,
+  },
+  textOnlyCard: {
+    backgroundColor: ScrapbookColors.card,
+    padding: 20,
+    paddingTop: 24,
+    borderRadius: 16,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 4, height: 5 },
+    shadowOpacity: 0.25,
+    shadowRadius: 0,
+    elevation: 4,
+    position: 'relative',
+  },
+  textOnlyCardContent: {
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 26,
+    color: ScrapbookColors.ink,
+    lineHeight: 30,
   },
   restoRow: {
     flexDirection: 'row',
@@ -364,7 +361,7 @@ const styles = StyleSheet.create({
   },
   restoName: {
     flex: 1,
-    fontFamily: ScrapbookFonts.bricolage,
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
     fontSize: 19,
     color: ScrapbookColors.ink,
     lineHeight: 22,
@@ -381,19 +378,10 @@ const styles = StyleSheet.create({
     color: '#fff',
     lineHeight: 13,
   },
-  review: {
-    fontFamily: ScrapbookFonts.workSans,
-    fontSize: 15,
-    lineHeight: 22,
-    color: ScrapbookColors.ink,
-    opacity: 0.85,
-    marginTop: 8,
-    paddingHorizontal: 4,
-  },
   interactionBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 16,
+    marginTop: 14,
     paddingHorizontal: 4,
   },
   likeButton: {
@@ -406,9 +394,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: ScrapbookColors.ink,
     marginLeft: 6,
-  },
-  likeCountActive: {
-    color: ScrapbookColors.coral,
   },
   shareButton: {
     padding: 4,

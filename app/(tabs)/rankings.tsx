@@ -1,14 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../contexts/AuthContext';
-import * as Location from 'expo-location';
 import { Image } from 'expo-image';
+import * as Location from 'expo-location';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
+import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 
 type RankingTab = 'restos' | 'mangeurs';
 type ScopeTab = 'city' | 'national';
@@ -171,27 +171,27 @@ export default function RankingsScreen() {
 
       {/* Segment: Restos / Mangeurs */}
       <View style={styles.segment}>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={[styles.segBtn, activeRankingTab === 'restos' && styles.segBtnActive]}
           onPress={() => setActiveRankingTab('restos')}
           activeOpacity={0.8}
         >
-          <MaterialIcons 
-            name="restaurant" 
-            size={16} 
-            color={activeRankingTab === 'restos' ? '#FFF' : ScrapbookColors.ink} 
+          <MaterialIcons
+            name="restaurant"
+            size={16}
+            color={activeRankingTab === 'restos' ? '#FFF' : ScrapbookColors.ink}
           />
           <Text style={[styles.segBtnText, activeRankingTab === 'restos' && styles.segBtnTextActive]}>Restos</Text>
         </TouchableOpacity>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={[styles.segBtn, activeRankingTab === 'mangeurs' && styles.segBtnActive]}
           onPress={() => setActiveRankingTab('mangeurs')}
           activeOpacity={0.8}
         >
-          <MaterialIcons 
-            name="group" 
-            size={16} 
-            color={activeRankingTab === 'mangeurs' ? '#FFF' : ScrapbookColors.ink} 
+          <MaterialIcons
+            name="group"
+            size={16}
+            color={activeRankingTab === 'mangeurs' ? '#FFF' : ScrapbookColors.ink}
           />
           <Text style={[styles.segBtnText, activeRankingTab === 'mangeurs' && styles.segBtnTextActive]}>Mangeurs</Text>
         </TouchableOpacity>
@@ -217,7 +217,7 @@ export default function RankingsScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView 
+      <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -227,11 +227,11 @@ export default function RankingsScreen() {
           <ActivityIndicator size="large" color={ScrapbookColors.ink} style={{ marginTop: 40 }} />
         ) : isEmpty ? (
           <View style={styles.empty}>
-            <MaterialIcons 
-              name={activeRankingTab === 'restos' ? 'restaurant' : 'group'} 
-              size={44} 
-              color={ScrapbookColors.ink} 
-              style={{ opacity: 0.6 }} 
+            <MaterialIcons
+              name={activeRankingTab === 'restos' ? 'restaurant' : 'group'}
+              size={44}
+              color={ScrapbookColors.ink}
+              style={{ opacity: 0.6 }}
             />
             <Text style={styles.emptyTitle}>
               {activeRankingTab === 'restos' ? 'Aucun resto classé' : 'Pas de mangeurs pour le moment'}
@@ -254,7 +254,7 @@ export default function RankingsScreen() {
                 <Text style={styles.voucherLabel}>Billet gagnant · Juillet</Text>
                 <Text style={styles.voucherTitle}>
                   {currentData && currentData.length > 0
-                    ? `${currentData[0]?.pseudo || 'Le #1'} — ${currentData[0]?.total_distinct_restaurants || 0} restos ce mois-ci`
+                    ? `${currentData[0]?.pseudo || 'Le #1'} : ${currentData[0]?.total_distinct_restaurants || 0} restos ce mois-ci`
                     : '100 € de bons repas chaque mois !'}
                 </Text>
                 <Text style={styles.voucherSub}>Remporte un repas offert</Text>
@@ -268,8 +268,8 @@ export default function RankingsScreen() {
             {/* Section label */}
             <Text style={styles.sectionLabel}>
               {activeRankingTab === 'restos'
-                ? `Top restos — ${activeScopeTab === 'city' ? currentCity : 'National'}`
-                : `Plus gros mangeurs — ${activeScopeTab === 'city' ? currentCity : 'National'}`}
+                ? `Top restos : ${activeScopeTab === 'city' ? currentCity : 'National'}`
+                : `Plus gros mangeurs : ${activeScopeTab === 'city' ? currentCity : 'National'}`}
             </Text>
 
             {/* Podium for Top 3 */}
@@ -288,7 +288,7 @@ export default function RankingsScreen() {
                   const rank = idx + 4;
                   const name = activeRankingTab === 'restos' ? item.name : item.pseudo;
                   const photoUrl = activeRankingTab === 'restos' ? item.photo_url : item.avatar_url;
-                  const score = activeRankingTab === 'restos' 
+                  const score = activeRankingTab === 'restos'
                     ? Number(item.avg_rating).toFixed(1)
                     : (activeScopeTab === 'national' ? item.total_distinct_restaurants : item.distinct_restaurants);
 
@@ -301,8 +301,8 @@ export default function RankingsScreen() {
                   };
 
                   return (
-                    <TouchableOpacity 
-                      key={item.id || item.user_id || idx} 
+                    <TouchableOpacity
+                      key={item.id || item.user_id || idx}
                       style={styles.leadRow}
                       onPress={handlePress}
                       activeOpacity={0.7}

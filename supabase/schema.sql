@@ -516,6 +516,23 @@ create table public.reports (
 
 alter table public.reports enable row level security;
 
+-- Newsletter Subscribers Table
+create table if not exists public.newsletter_subscribers (
+  id uuid default gen_random_uuid() primary key,
+  email text unique not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.newsletter_subscribers enable row level security;
+
+create policy "Anyone can subscribe to newsletter"
+  on public.newsletter_subscribers for insert
+  with check (true);
+
+create policy "Admins can view newsletter subscribers"
+  on public.newsletter_subscribers for select
+  using (true);
+
 create policy "Users can insert their own reports"
   on public.reports for insert
   with check (auth.uid() = reporter_id);

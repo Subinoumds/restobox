@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ViewStyle, TouchableOpacity, Modal, SafeAreaView, Share } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, StyleSheet, ViewStyle, TouchableOpacity, Modal, SafeAreaView, Share, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
+import * as Sharing from 'expo-sharing';
+import { captureRef } from 'react-native-view-shot';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSequence, FadeInUp } from 'react-native-reanimated';
 import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
+import { ShareableStoryCard } from './ShareableStoryCard';
 
 export interface ReviewCardProps {
   userName: string;
@@ -47,6 +50,8 @@ export function ReviewCard({
 }: ReviewCardProps) {
   const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
+  const shareCardRef = useRef<View>(null);
 
   const displayUserName = isAnonymous ? 'Anonyme' : userName;
   const displayUserAvatar = isAnonymous ? null : userAvatar;
@@ -74,17 +79,37 @@ export function ReviewCard({
 
   const handleShare = async () => {
     try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const message = isAnonymous 
-        ? `Découvre un avis sur ${restaurantName} (Note : ${rating.toFixed(1)}/5) sur Miamboxd !`
-        : `Découvre l'avis de ${userName} sur ${restaurantName} (Note : ${rating.toFixed(1)}/5) sur Miamboxd !`;
-      
-      await Share.share({
-        message,
-        title: `Avis sur ${restaurantName}`,
-      });
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      setIsSharing(true);
+
+      // Brief pause to ensure rendering
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      if (shareCardRef.current) {
+        const uri = await captureRef(shareCardRef, {
+          format: 'png',
+          quality: 1.0,
+        });
+
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, {
+            mimeType: 'image/png',
+            dialogTitle: `Partager l'avis sur ${restaurantName}`,
+            UTI: 'public.png',
+          });
+        } else {
+          const message = isAnonymous
+            ? `Découvre un avis sur ${restaurantName} (Note : ${rating.toFixed(1)}/5) sur Miamboxd !`
+            : `Découvre l'avis de ${userName} sur ${restaurantName} (Note : ${rating.toFixed(1)}/5) sur Miamboxd !`;
+          await Share.share({ message, title: `Avis sur ${restaurantName}` });
+        }
+      }
     } catch (error) {
-      console.error('Share error:', error);
+      console.error('Share story error:', error);
+      const message = `Avis sur ${restaurantName} (Note : ${rating.toFixed(1)}/5) sur Miamboxd !`;
+      await Share.share({ message, title: `Avis sur ${restaurantName}` });
+    } finally {
+      setIsSharing(false);
     }
   };
 
@@ -93,127 +118,156 @@ export function ReviewCard({
   const polaroidRotation = isEven ? '1.5deg' : '-2deg';
 
   return (
-    <Animated.View entering={FadeInUp.duration(500).springify()} style={[styles.feedItem, style]}>
-      {/* Header */}
-      <View style={styles.feedHeader}>
-        <TouchableOpacity 
-          style={styles.avatarContainer}
-          activeOpacity={displayOnUserPress ? 0.7 : 1}
-          onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
-        >
-          {displayUserAvatar && !imageError ? (
-            <Image 
-              source={{ uri: displayUserAvatar }} 
-              style={styles.avatarImage} 
-              transition={200}
-              contentFit="cover"
-              onError={() => setImageError(true)}
-            />
-          ) : (
-            <Text style={styles.avatarInitial}>{displayUserName.charAt(0).toUpperCase()}</Text>
-          )}
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
+    <>
+      {/* Hidden Offscreen ViewShot Container for Story Image Generation */}
+      <View
+        style={{
+          position: 'absolute',
+          left: -9999,
+          top: -9999,
+          opacity: 0,
+          pointerEvents: 'none',
+        }}
+      >
+        <ShareableStoryCard
+          ref={shareCardRef}
+          userName={displayUserName}
+          userAvatar={displayUserAvatar}
+          timeAgo={timeAgo}
+          photoUrl={photoUrl}
+          restaurantName={restaurantName}
+          rating={rating}
+          reviewText={reviewText}
+          isAnonymous={isAnonymous}
+        />
+      </View>
+
+      <Animated.View entering={FadeInUp.duration(500).springify()} style={[styles.feedItem, style]}>
+        {/* Header */}
+        <View style={styles.feedHeader}>
           <TouchableOpacity 
+            style={styles.avatarContainer}
             activeOpacity={displayOnUserPress ? 0.7 : 1}
             onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
           >
-            <Text style={styles.who}>{displayUserName}</Text>
+            {displayUserAvatar && !imageError ? (
+              <Image 
+                source={{ uri: displayUserAvatar }} 
+                style={styles.avatarImage} 
+                transition={200}
+                contentFit="cover"
+                onError={() => setImageError(true)}
+              />
+            ) : (
+              <Text style={styles.avatarInitial}>{displayUserName.charAt(0).toUpperCase()}</Text>
+            )}
           </TouchableOpacity>
-          <Text style={styles.when}>{timeAgo}</Text>
-        </View>
-
-        {onOptionsPress && (
-          <TouchableOpacity 
-            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOptionsPress(); }} 
-            style={{ padding: 4 }}
-            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-          >
-            <MaterialIcons name="more-horiz" size={20} color={ScrapbookColors.ink} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Content: Photo Polaroid OR Text-Only Card */}
-      {photoUrl ? (
-        <TouchableOpacity 
-          activeOpacity={0.95} 
-          onPress={handlePhotoPress}
-          style={[styles.polaroid, { transform: [{ rotate: polaroidRotation }] }]}
-        >
-          {/* Tape piece at top */}
-          <View style={styles.polaroidTape} />
-
-          <View style={styles.feedPhoto}>
-            <Image 
-              source={{ uri: photoUrl }} 
-              style={StyleSheet.absoluteFill} 
-              transition={300}
-              contentFit="cover"
-            />
+          <View style={{ flex: 1 }}>
+            <TouchableOpacity 
+              activeOpacity={displayOnUserPress ? 0.7 : 1}
+              onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
+            >
+              <Text style={styles.who}>{displayUserName}</Text>
+            </TouchableOpacity>
+            <Text style={styles.when}>{timeAgo}</Text>
           </View>
 
-          {/* Dynamically expanding bottom caption area */}
-          <View style={styles.captionContainer}>
-            <Text style={styles.captionText}>
+          {onOptionsPress && (
+            <TouchableOpacity 
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOptionsPress(); }} 
+              style={{ padding: 4 }}
+              hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+            >
+              <MaterialIcons name="more-horiz" size={20} color={ScrapbookColors.ink} />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Content: Photo Polaroid OR Text-Only Card */}
+        {photoUrl ? (
+          <TouchableOpacity 
+            activeOpacity={0.95} 
+            onPress={handlePhotoPress}
+            style={[styles.polaroid, { transform: [{ rotate: polaroidRotation }] }]}
+          >
+            {/* Tape piece at top */}
+            <View style={styles.polaroidTape} />
+
+            <View style={styles.feedPhoto}>
+              <Image 
+                source={{ uri: photoUrl }} 
+                style={StyleSheet.absoluteFill} 
+                transition={300}
+                contentFit="cover"
+              />
+            </View>
+
+            {/* Dynamically expanding bottom caption area */}
+            <View style={styles.captionContainer}>
+              <Text style={styles.captionText}>
+                {reviewText ? reviewText : "Miam !"}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ) : (
+          <View style={[styles.textOnlyCard, { transform: [{ rotate: polaroidRotation }] }]}>
+            <View style={styles.polaroidTape} />
+            <Text style={styles.textOnlyCardContent}>
               {reviewText ? reviewText : "Miam !"}
             </Text>
           </View>
-        </TouchableOpacity>
-      ) : (
-        <View style={[styles.textOnlyCard, { transform: [{ rotate: polaroidRotation }] }]}>
-          <View style={styles.polaroidTape} />
-          <Text style={styles.textOnlyCardContent}>
-            {reviewText ? reviewText : "Miam !"}
-          </Text>
-        </View>
-      )}
+        )}
 
-      {/* Restaurant Info Card */}
-      <View style={styles.restoContainer}>
-        <View style={styles.restoHeaderTag}>
-          <MaterialIcons name="restaurant" size={13} color={ScrapbookColors.ink} style={{ opacity: 0.7 }} />
-          <Text style={styles.restoTagText}>A MANGÉ CHEZ</Text>
-        </View>
-        <View style={styles.restoRow}>
-          <View style={styles.restoBadge}>
-            <MaterialIcons name="place" size={18} color={ScrapbookColors.coral} />
-            <Text style={styles.restoName} numberOfLines={1}>{restaurantName}</Text>
+        {/* Restaurant Info Card */}
+        <View style={styles.restoContainer}>
+          <View style={styles.restoHeaderTag}>
+            <MaterialIcons name="restaurant" size={13} color={ScrapbookColors.ink} style={{ opacity: 0.7 }} />
+            <Text style={styles.restoTagText}>A MANGÉ CHEZ</Text>
           </View>
-          <View style={styles.score}>
-            <MaterialIcons name="star" size={15} color="#FFF" />
-            <Text style={styles.scoreText}>{rating.toFixed(1)}/5</Text>
+          <View style={styles.restoRow}>
+            <View style={styles.restoBadge}>
+              <MaterialIcons name="place" size={18} color={ScrapbookColors.coral} />
+              <Text style={styles.restoName} numberOfLines={1}>{restaurantName}</Text>
+            </View>
+            <View style={styles.score}>
+              <MaterialIcons name="star" size={15} color="#FFF" />
+              <Text style={styles.scoreText}>{rating.toFixed(1)}/5</Text>
+            </View>
           </View>
         </View>
-      </View>
 
-      {/* Interaction Bar */}
-      <View style={styles.interactionBar}>
-        <TouchableOpacity 
-          style={styles.likeButton} 
-          onPress={handleLikePress}
-          activeOpacity={0.7}
-        >
-          <Animated.View style={heartStyle}>
-            <MaterialIcons 
-              name={isLikedByMe ? "favorite" : "favorite-border"} 
-              size={26} 
-              color={isLikedByMe ? ScrapbookColors.coral : ScrapbookColors.ink} 
-            />
-          </Animated.View>
-          <Text style={[styles.likeCount, isLikedByMe && { color: ScrapbookColors.coral }]}>
-            {likesCount}
-          </Text>
-        </TouchableOpacity>
+        {/* Interaction Bar */}
+        <View style={styles.interactionBar}>
+          <TouchableOpacity 
+            style={styles.likeButton} 
+            onPress={handleLikePress}
+            activeOpacity={0.7}
+          >
+            <Animated.View style={heartStyle}>
+              <MaterialIcons 
+                name={isLikedByMe ? "favorite" : "favorite-border"} 
+                size={26} 
+                color={isLikedByMe ? ScrapbookColors.coral : ScrapbookColors.ink} 
+              />
+            </Animated.View>
+            <Text style={[styles.likeCount, isLikedByMe && { color: ScrapbookColors.coral }]}>
+              {likesCount}
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity 
-          style={styles.shareButton} 
-          onPress={handleShare}
-          activeOpacity={0.7}
-        >
-          <MaterialIcons name="ios-share" size={24} color={ScrapbookColors.ink} />
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity 
+            style={styles.shareButton} 
+            onPress={handleShare}
+            activeOpacity={0.7}
+            disabled={isSharing}
+          >
+            {isSharing ? (
+              <ActivityIndicator size="small" color={ScrapbookColors.coral} />
+            ) : (
+              <MaterialIcons name="ios-share" size={24} color={ScrapbookColors.ink} />
+            )}
+          </TouchableOpacity>
+        </View>
 
       {/* Fullscreen Photo Modal */}
       {photoUrl && (
@@ -244,7 +298,8 @@ export function ReviewCard({
           </TouchableOpacity>
         </Modal>
       )}
-    </Animated.View>
+      </Animated.View>
+    </>
   );
 }
 

@@ -12,6 +12,7 @@ import { Image } from 'expo-image';
 import { StarRating } from '../../components/ui/StarRating';
 import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { Share as RNShare } from 'react-native';
+import * as Haptics from 'expo-haptics';
 
 const DashedLine = ({ marginTop = 14 }: { marginTop?: number }) => (
   <View style={{ flexDirection: 'row', overflow: 'hidden', width: '100%', height: 1.5, opacity: 0.5, marginTop, marginBottom: 12 }}>
@@ -290,12 +291,20 @@ export default function DiaryScreen() {
         >
           <View style={styles.modalOverlay}>
             <SafeAreaView style={styles.modalSafeArea}>
-              <TouchableOpacity 
-                style={styles.closeModalButton} 
-                onPress={() => setIsPhotoModalVisible(false)}
-              >
-                <MaterialIcons name="close" size={28} color="#FFF" />
-              </TouchableOpacity>
+              <View style={styles.modalHeader}>
+                <TouchableOpacity 
+                  style={styles.closeModalButton} 
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setIsPhotoModalVisible(false);
+                  }}
+                  hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                >
+                  <MaterialIcons name="close" size={18} color={ScrapbookColors.ink} />
+                  <Text style={styles.closeModalText}>Fermer</Text>
+                </TouchableOpacity>
+              </View>
               
               <ScrollView 
                 horizontal 
@@ -591,17 +600,39 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.95)',
+    backgroundColor: 'rgba(18, 14, 10, 0.94)',
   },
   modalSafeArea: {
     flex: 1,
   },
-  closeModalButton: {
-    position: 'absolute',
-    top: 40,
-    right: 20,
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
     zIndex: 20,
-    padding: 8,
+  },
+  closeModalButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 20,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 2.5, height: 2.5 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  closeModalText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 13.5,
+    color: ScrapbookColors.ink,
   },
   galleryScrollContainer: {
     alignItems: 'center',

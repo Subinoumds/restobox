@@ -24,6 +24,7 @@ export interface ReviewCardProps {
   style?: ViewStyle;
   index?: number;
   onPress?: () => void;
+  onRestoPress?: () => void;
   onUserPress?: () => void;
   onLikePress?: () => void;
   onOptionsPress?: () => void;
@@ -44,6 +45,7 @@ export function ReviewCard({
   style,
   index = 0,
   onPress,
+  onRestoPress,
   onUserPress,
   onLikePress,
   onOptionsPress,
@@ -56,6 +58,7 @@ export function ReviewCard({
   const displayUserName = isAnonymous ? 'Anonyme' : userName;
   const displayUserAvatar = isAnonymous ? null : userAvatar;
   const displayOnUserPress = isAnonymous ? undefined : onUserPress;
+  const handleRestoClick = onRestoPress || onPress;
 
   const handlePhotoPress = () => {
     if (!photoUrl) return;
@@ -225,10 +228,17 @@ export function ReviewCard({
             <Text style={styles.restoTagText}>A MANGÉ CHEZ</Text>
           </View>
           <View style={styles.restoRow}>
-            <View style={styles.restoBadge}>
+            <TouchableOpacity 
+              style={styles.restoBadge}
+              activeOpacity={handleRestoClick ? 0.75 : 1}
+              onPress={handleRestoClick ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); handleRestoClick(); } : undefined}
+            >
               <MaterialIcons name="place" size={18} color={ScrapbookColors.coral} />
               <Text style={styles.restoName} numberOfLines={1}>{restaurantName}</Text>
-            </View>
+              {handleRestoClick && (
+                <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.6 }} />
+              )}
+            </TouchableOpacity>
             <View style={styles.score}>
               <MaterialIcons name="star" size={15} color="#FFF" />
               <Text style={styles.scoreText}>{rating.toFixed(1)}/5</Text>
@@ -275,27 +285,41 @@ export function ReviewCard({
           visible={isPhotoModalVisible}
           transparent={true}
           animationType="fade"
+          statusBarTranslucent
           onRequestClose={() => setIsPhotoModalVisible(false)}
         >
-          <TouchableOpacity 
-            style={styles.modalOverlay} 
-            activeOpacity={1} 
-            onPress={() => setIsPhotoModalVisible(false)}
-          >
+          <View style={styles.modalOverlay}>
             <SafeAreaView style={styles.modalSafeArea}>
+              {/* Modal Top Bar */}
+              <View style={styles.modalHeader}>
+                <TouchableOpacity 
+                  style={styles.closeModalButton} 
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setIsPhotoModalVisible(false);
+                  }}
+                  hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                >
+                  <MaterialIcons name="close" size={18} color={ScrapbookColors.ink} />
+                  <Text style={styles.closeModalText}>Fermer</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Photo View Container */}
               <TouchableOpacity 
-                style={styles.closeModalButton} 
+                style={styles.modalImageContainer}
+                activeOpacity={1}
                 onPress={() => setIsPhotoModalVisible(false)}
               >
-                <MaterialIcons name="close" size={28} color="#FFF" />
+                <Image 
+                  source={{ uri: photoUrl }} 
+                  style={styles.fullScreenImage} 
+                  contentFit="contain"
+                />
               </TouchableOpacity>
-              <Image 
-                source={{ uri: photoUrl }} 
-                style={styles.fullScreenImage} 
-                contentFit="contain"
-              />
             </SafeAreaView>
-          </TouchableOpacity>
+          </View>
         </Modal>
       )}
       </Animated.View>
@@ -507,20 +531,47 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.9)',
-    justifyContent: 'center',
+    backgroundColor: 'rgba(18, 14, 10, 0.94)',
   },
   modalSafeArea: {
     flex: 1,
+    justifyContent: 'space-between',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
+    zIndex: 10,
   },
   closeModalButton: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    zIndex: 1,
-    padding: 8,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
     borderRadius: 20,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 2.5, height: 2.5 },
+    shadowOpacity: 0.3,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  closeModalText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 13.5,
+    color: ScrapbookColors.ink,
+  },
+  modalImageContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
   },
   fullScreenImage: {
     width: '100%',

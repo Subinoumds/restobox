@@ -88,8 +88,42 @@ export default function ExploreScreen() {
       const data = await response.json();
       if (!data.results) return [];
 
+      const EXCLUDED_TYPES = [
+        'lodging',
+        'hotel',
+        'resort',
+        'bed_and_breakfast',
+        'guest_house',
+        'extended_stay',
+        'hostel',
+        'motel',
+        'campground',
+        'rv_park',
+      ];
+
+      const EXCLUDED_KEYWORDS = [
+        'hotel',
+        'hôtel',
+        'resort',
+        'hostel',
+        'chambre d\'hôte',
+        'chambres d\'hôtes',
+        'gîte',
+        'gite',
+        'auberge',
+      ];
+
       let sorted = data.results
-        .filter((r: any) => r.rating && r.user_ratings_total >= 5)
+        .filter((r: any) => {
+          const hasRating = r.rating && r.user_ratings_total >= 5;
+          const typesArr = r.types || [];
+          const hasExcludedType = typesArr.some((t: string) => EXCLUDED_TYPES.includes(t.toLowerCase()));
+
+          const nameLower = (r.name || '').toLowerCase();
+          const hasExcludedKeyword = EXCLUDED_KEYWORDS.some((kw) => nameLower.includes(kw));
+
+          return hasRating && !hasExcludedType && !hasExcludedKeyword;
+        })
         .sort((a: any, b: any) => b.rating - a.rating)
         .slice(0, 15); // Show up to 15 nearby places
 

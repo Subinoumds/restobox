@@ -73,12 +73,50 @@ export default function FeedScreen() {
           );
           const data = await response.json();
           if (data.results && data.results.length > 0) {
-            const candidates = data.results.filter((r: any) => r.rating && r.rating >= 3.5);
-            const sourceList = candidates.length >= 3 ? candidates : data.results;
-            
+            const EXCLUDED_TYPES = [
+              'lodging',
+              'hotel',
+              'resort',
+              'bed_and_breakfast',
+              'guest_house',
+              'extended_stay',
+              'hostel',
+              'motel',
+              'campground',
+              'rv_park',
+            ];
+
+            const EXCLUDED_KEYWORDS = [
+              'hotel',
+              'hôtel',
+              'resort',
+              'hostel',
+              'chambre d\'hôte',
+              'chambres d\'hôtes',
+              'gîte',
+              'gite',
+              'auberge',
+            ];
+
+            const candidates = data.results.filter((r: any) => {
+              const hasRating = r.rating && r.rating >= 3.5;
+              const typesArr = r.types || [];
+              const hasExcludedType = typesArr.some((t: string) => EXCLUDED_TYPES.includes(t.toLowerCase()));
+
+              const nameLower = (r.name || '').toLowerCase();
+              const hasExcludedKeyword = EXCLUDED_KEYWORDS.some((kw) => nameLower.includes(kw));
+
+              return hasRating && !hasExcludedType && !hasExcludedKeyword;
+            });
+
+            const sourceList = candidates.length >= 3 ? candidates : data.results.filter((r: any) => {
+              const typesArr = r.types || [];
+              return !typesArr.some((t: string) => EXCLUDED_TYPES.includes(t.toLowerCase()));
+            });
+
             // Randomly shuffle to display 3 random restaurants every time!
             const shuffled = [...sourceList].sort(() => Math.random() - 0.5).slice(0, 3);
-            
+
             results = shuffled.map((r: any) => ({
               place_id: r.place_id,
               name: r.name,
@@ -331,6 +369,12 @@ export default function FeedScreen() {
                   const profileId = (item.profile as any)?.id;
                   if (profileId) {
                     router.push(`/user/${profileId}`);
+                  }
+                }}
+                onRestoPress={() => {
+                  const restoId = (item.restaurant as any)?.google_place_id || (item.restaurant as any)?.id;
+                  if (restoId) {
+                    router.push(`/restaurant/${restoId}`);
                   }
                 }}
                 onLikePress={() => handleLike(item.id, isLikedByMe)}

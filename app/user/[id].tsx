@@ -351,8 +351,10 @@ export default function UserProfileScreen() {
                 isAnonymous={false}
                 likesCount={likesCount}
                 isLikedByMe={isLikedByMe}
-                index={index}
-                onPress={() => router.push(`/restaurant/${(visit.restaurant as any)?.id}`)}
+                onPress={() => {
+                  const rId = (visit.restaurant as any)?.google_place_id || (visit.restaurant as any)?.id;
+                  if (rId) router.push(`/restaurant/${rId}`);
+                }}
                 onLikePress={() => handleLike(visit.id, isLikedByMe)}
                 onOptionsPress={() => showOptions('review', visit.id, false)}
               />

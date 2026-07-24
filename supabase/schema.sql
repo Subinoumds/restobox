@@ -285,6 +285,33 @@ select
 from public.restaurants r
 where r.validated_review_count >= 3;
 
+-- Monthly restaurant rankings view (Top Restos du mois)
+drop view if exists public.v_monthly_restaurant_rankings;
+create or replace view public.v_monthly_restaurant_rankings as
+select
+  r.id,
+  r.google_place_id,
+  r.name,
+  r.city,
+  r.address,
+  r.categories,
+  r.photo_url,
+  to_char(v.visited_at, 'YYYY-MM') as month,
+  round(avg(v.rating)::numeric, 1) as monthly_avg_rating,
+  count(v.id) as monthly_review_count,
+  rank() over (
+    partition by r.city, to_char(v.visited_at, 'YYYY-MM')
+    order by avg(v.rating) desc, count(v.id) desc
+  ) as city_rank,
+  rank() over (
+    partition by to_char(v.visited_at, 'YYYY-MM')
+    order by avg(v.rating) desc, count(v.id) desc
+  ) as national_rank
+from public.restaurants r
+join public.visits v on v.restaurant_id = r.id
+where v.status = 'valide'
+group by r.id, r.google_place_id, r.name, r.city, r.address, r.categories, r.photo_url, to_char(v.visited_at, 'YYYY-MM');
+
 -- Monthly "biggest eaters" rankings
 drop view if exists public.v_monthly_rankings;
 create or replace view public.v_monthly_rankings as

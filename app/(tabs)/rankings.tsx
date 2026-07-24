@@ -45,11 +45,24 @@ export default function RankingsScreen() {
     })();
   }, [profile?.main_city]);
 
-  // Query: Restos Rankings
+  // Query: Restos Rankings (Monthly with all-time fallback)
   const { data: restosRanking, isLoading: loadingRestos, refetch: refetchRestos } = useQuery({
     queryKey: ['rankings', 'restos', activeScopeTab, currentCity],
     queryFn: async () => {
+      const currentMonth = new Date().toISOString().substring(0, 7);
       if (activeScopeTab === 'city') {
+        // Try monthly ranking first
+        const { data: monthlyData } = await supabase
+          .from('v_monthly_restaurant_rankings')
+          .select('*')
+          .eq('month', currentMonth)
+          .eq('city', currentCity)
+          .order('city_rank', { ascending: true });
+        
+        if (monthlyData && monthlyData.length >= 3) {
+          return monthlyData;
+        }
+        // Fallback to all-time if not enough reviews this month
         const { data, error } = await supabase
           .from('v_restaurant_rankings')
           .select('*')
@@ -58,7 +71,18 @@ export default function RankingsScreen() {
         if (error) throw error;
         return data;
       } else {
-        // National: all cities
+        // National monthly with fallback
+        const { data: monthlyData } = await supabase
+          .from('v_monthly_restaurant_rankings')
+          .select('*')
+          .eq('month', currentMonth)
+          .order('national_rank', { ascending: true })
+          .limit(50);
+        
+        if (monthlyData && monthlyData.length >= 3) {
+          return monthlyData;
+        }
+        // Fallback to all-time
         const { data, error } = await supabase
           .from('v_restaurant_rankings')
           .select('*')
@@ -71,12 +95,12 @@ export default function RankingsScreen() {
     enabled: activeRankingTab === 'restos',
   });
 
-  // Query: Mangeurs Rankings
+  // Query: Mangeurs Rankings (Monthly for both City and National)
   const { data: mangeursRanking, isLoading: loadingMangeurs, refetch: refetchMangeurs } = useQuery({
     queryKey: ['rankings', 'mangeurs', activeScopeTab, currentCity],
     queryFn: async () => {
+      const currentMonth = new Date().toISOString().substring(0, 7);
       if (activeScopeTab === 'city') {
-        const currentMonth = new Date().toISOString().substring(0, 7);
         const { data, error } = await supabase
           .from('v_monthly_rankings')
           .select('*')
@@ -86,10 +110,11 @@ export default function RankingsScreen() {
         if (error) throw error;
         return data;
       } else {
-        // National all-time
+        // National monthly competition
         const { data, error } = await supabase
-          .from('v_cumulative_rankings')
+          .from('v_monthly_rankings')
           .select('*')
+          .eq('month', currentMonth)
           .order('national_rank', { ascending: true })
           .limit(50);
         if (error) throw error;
@@ -166,7 +191,7 @@ export default function RankingsScreen() {
     <SafeAreaView style={styles.device}>
       {/* Topbar */}
       <View style={styles.topbar}>
-        <Text style={styles.wordmark}>Classements</Text>
+        <Text style={styles.wordmark}>Classement Mensuel</Text>
       </View>
 
       {/* Segment: Restos / Mangeurs */}
@@ -181,7 +206,7 @@ export default function RankingsScreen() {
             size={16}
             color={activeRankingTab === 'restos' ? '#FFF' : ScrapbookColors.ink}
           />
-          <Text style={[styles.segBtnText, activeRankingTab === 'restos' && styles.segBtnTextActive]}>Restos</Text>
+          <Text style={[styles.segBtnText, activeRankingTab === 'restos' && styles.segBtnTextActive]}>Restos du mois</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.segBtn, activeRankingTab === 'mangeurs' && styles.segBtnActive]}
@@ -193,7 +218,7 @@ export default function RankingsScreen() {
             size={16}
             color={activeRankingTab === 'mangeurs' ? '#FFF' : ScrapbookColors.ink}
           />
-          <Text style={[styles.segBtnText, activeRankingTab === 'mangeurs' && styles.segBtnTextActive]}>Mangeurs</Text>
+          <Text style={[styles.segBtnText, activeRankingTab === 'mangeurs' && styles.segBtnTextActive]}>Plus gros mangeurs</Text>
         </TouchableOpacity>
       </View>
 
@@ -239,19 +264,35 @@ export default function RankingsScreen() {
             <Text style={styles.emptySub}>
               {activeRankingTab === 'restos'
                 ? activeScopeTab === 'city'
-                  ? `Pas encore assez d'avis validés à ${currentCity}.\nIl faut au moins 3 avis pour qu'un resto apparaisse ici.`
-                  : 'Le classement national est encore vide.\nSoyez le premier à noter vos restaurants favoris !'
+                  ? `Pas encore assez d'avis validés ce mois-ci à ${currentCity}.\nSoyez le premier à valider un repas !`
+                  : 'Le classement national du mois est encore vide.\nSoyez le premier à noter vos restaurants favoris !'
                 : activeScopeTab === 'city'
                   ? `Aucune donnée disponible à ${currentCity}.\nSois la première à valider une visite ici !`
-                  : 'Le classement national est encore vide.\nSoyez le premier à partager vos découvertes !'}
+                  : 'Le classement national du mois est encore vide.\nSoyez le premier à partager vos découvertes !'}
             </Text>
           </View>
         ) : (
           <>
+            {/* Monthly Reset Info Banner */}
+            <View style={styles.resetBanner}>
+              <MaterialIcons name="autorenew" size={18} color={ScrapbookColors.coral} />
+              <Text style={styles.resetBannerText}>
+                {activeRankingTab === 'restos' ? (
+                  <>
+                    <Text style={styles.resetBannerBold}>Top Restos du Mois :</Text> Classement calculé sur les notes et visites certifiées reçues ce mois-ci ! Chaque nouveau mois remet les compteurs à zéro.
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.resetBannerBold}>Remise à zéro le 1er de chaque mois !</Text> Vos visites passées sont conservées dans votre profil. Chaque nouveau mois, retourner dans un resto déjà fait vous rapporte +1 point !
+                  </>
+                )}
+              </Text>
+            </View>
+
             {/* Voucher for Mangeurs + National */}
             {activeRankingTab === 'mangeurs' && activeScopeTab === 'national' && (
               <View style={styles.voucher}>
-                <Text style={styles.voucherLabel}>Billet gagnant · Juillet</Text>
+                <Text style={styles.voucherLabel}>Billet gagnant · {new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</Text>
                 <Text style={styles.voucherTitle}>
                   {currentData && currentData.length > 0
                     ? `${currentData[0]?.pseudo || 'Le #1'} : ${currentData[0]?.total_distinct_restaurants || 0} restos ce mois-ci`
@@ -638,5 +679,34 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
     lineHeight: 18,
+  },
+  resetBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginHorizontal: 20,
+    marginTop: 12,
+    marginBottom: 4,
+    backgroundColor: '#FFF8F0',
+    borderWidth: 2,
+    borderColor: ScrapbookColors.coral,
+    borderRadius: 14,
+    padding: 12,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 0,
+    elevation: 2,
+  },
+  resetBannerText: {
+    flex: 1,
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
+    lineHeight: 17,
+  },
+  resetBannerBold: {
+    fontFamily: ScrapbookFonts.workSansBold,
+    color: ScrapbookColors.coral,
   },
 });

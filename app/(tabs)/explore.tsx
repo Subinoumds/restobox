@@ -41,6 +41,7 @@ export default function ExploreScreen() {
   const [activeChip, setActiveChip] = useState('around');
   const [searchText, setSearchText] = useState('');
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+  const [searchedResto, setSearchedResto] = useState<any | null>(null);
 
   // Initialize Location
   useEffect(() => {
@@ -174,7 +175,12 @@ export default function ExploreScreen() {
     );
   }
 
-  let displayedRestos = nearbyRestos || [];
+  let baseRestos = nearbyRestos || [];
+  if (searchedResto && !baseRestos.some((r: any) => r.place_id === searchedResto.place_id)) {
+    baseRestos = [searchedResto, ...baseRestos];
+  }
+
+  let displayedRestos = baseRestos;
   if (activeChip === 'rating') {
     displayedRestos = displayedRestos.filter((r: any) => r.rating >= 4.0);
   } else if (activeChip === 'price1') {
@@ -214,41 +220,28 @@ export default function ExploreScreen() {
         }}
         mapPadding={{ top: 120, right: 0, bottom: 250, left: 0 }}
       >
-        {displayedRestos.map((place: any) => (
-          <Marker
-            key={`unsel-${place.place_id}`}
-            coordinate={{ latitude: place.lat, longitude: place.lng }}
-            tracksViewChanges={false}
-            onPress={() => {
-              isMarkerPress.current = true;
-              handleMarkerPress(place.place_id);
-              setTimeout(() => { isMarkerPress.current = false; }, 500);
-            }}
-          >
-            <View style={styles.pin}>
-              <Text style={styles.pinText}>
-                {place.rating?.toFixed(1) || '4.0'}
-              </Text>
-            </View>
-          </Marker>
-        ))}
-        {selectedPlaceId && displayedRestos.find((r: any) => r.place_id === selectedPlaceId) && (() => {
-          const selectedPlace = displayedRestos.find((r: any) => r.place_id === selectedPlaceId);
+        {displayedRestos.map((place: any) => {
+          const isSelected = place.place_id === selectedPlaceId;
           return (
             <Marker
-              key={`sel-${selectedPlace.place_id}`}
-              coordinate={{ latitude: selectedPlace.lat, longitude: selectedPlace.lng }}
+              key={`${isSelected ? 'sel' : 'unsel'}-${place.place_id}`}
+              coordinate={{ latitude: place.lat, longitude: place.lng }}
               tracksViewChanges={false}
-              zIndex={999}
+              zIndex={isSelected ? 999 : 1}
+              onPress={() => {
+                isMarkerPress.current = true;
+                handleMarkerPress(place.place_id);
+                setTimeout(() => { isMarkerPress.current = false; }, 500);
+              }}
             >
-              <View style={[styles.pin, styles.pinSelected]}>
-                <Text style={[styles.pinText, styles.pinTextSelected]}>
-                  {selectedPlace.rating?.toFixed(1) || '4.0'}
+              <View style={[styles.pin, isSelected && styles.pinSelected]}>
+                <Text style={[styles.pinText, isSelected && styles.pinTextSelected]}>
+                  {place.rating?.toFixed(1) || '4.0'}
                 </Text>
               </View>
             </Marker>
           );
-        })()}
+        })}
       </MapView>
 
       <SafeAreaView style={styles.topOverlay} edges={['top']} pointerEvents="box-none">
@@ -269,15 +262,38 @@ export default function ExploreScreen() {
                 onPress={(data, details = null) => {
                   if (details) {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    setSearchText(details.name || data.description);
-                    const region = {
-                      latitude: details.geometry.location.lat,
-                      longitude: details.geometry.location.lng,
-                      latitudeDelta: 0.01,
-                      longitudeDelta: 0.01,
-                    };
-                    setMapRegion(region);
-                    mapRef.current?.animateToRegion(region, 500);
+                    const name = details.name || data.description;
+                    setSearchText(name);
+
+                    const lat = details.geometry?.location?.lat;
+                    const lng = details.geometry?.location?.lng;
+
+                    if (lat && lng) {
+                      const d = details as any;
+                      const newResto = {
+                        place_id: details.place_id,
+                        name: name,
+                        rating: d.rating || 4.5,
+                        priceLevel: d.price_level || 2,
+                        photoUrl: d.photos?.[0]?.photo_reference
+                          ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${d.photos[0].photo_reference}&key=${API_KEY}`
+                          : null,
+                        lat: lat,
+                        lng: lng,
+                      };
+
+                      setSearchedResto(newResto);
+                      setSelectedPlaceId(details.place_id);
+
+                      const region = {
+                        latitude: lat,
+                        longitude: lng,
+                        latitudeDelta: 0.006,
+                        longitudeDelta: 0.006,
+                      };
+                      setMapRegion(region);
+                      mapRef.current?.animateToRegion(region, 500);
+                    }
                   }
                 }}
                 query={{
@@ -343,6 +359,8 @@ export default function ExploreScreen() {
                 onPress={() => {
                   searchRef.current?.clear();
                   setSearchText('');
+                  setSearchedResto(null);
+                  setSelectedPlaceId(null);
                 }}
               >
                 <MaterialIcons name="close" size={18} color={ScrapbookColors.ink} />

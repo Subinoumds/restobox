@@ -13,7 +13,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { RestaurantCard } from '../../components/RestaurantCard';
 
-const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
+const GOOGLE_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY || "AIzaSyCpZDenpCAfNSRrN8QT4oDJfoK7-HccPvw";
 
 const INITIAL_REGION = {
   latitude: 48.8566,
@@ -81,10 +81,10 @@ export default function ExploreScreen() {
   const { data: nearbyRestos, isLoading: loadingNearby } = useQuery({
     queryKey: ['explore-nearby', mapRegion.latitude, mapRegion.longitude],
     queryFn: async () => {
-      if (!API_KEY) return [];
+      if (!GOOGLE_API_KEY) return [];
       // Delay fetching slightly if moving rapidly
       const response = await fetch(
-        `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${mapRegion.latitude},${mapRegion.longitude}&radius=3000&type=restaurant&rankby=prominence&language=fr&key=${API_KEY}`
+        `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${mapRegion.latitude},${mapRegion.longitude}&radius=3000&type=restaurant&rankby=prominence&language=fr&key=${GOOGLE_API_KEY}`
       );
       const data = await response.json();
       if (!data.results) return [];
@@ -134,7 +134,7 @@ export default function ExploreScreen() {
         rating: r.rating,
         priceLevel: r.price_level || 2,
         photoUrl: r.photos?.[0]?.photo_reference
-          ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${r.photos[0].photo_reference}&key=${API_KEY}`
+          ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${r.photos[0].photo_reference}&key=${GOOGLE_API_KEY}`
           : null,
         lat: r.geometry.location.lat,
         lng: r.geometry.location.lng,
@@ -259,6 +259,7 @@ export default function ExploreScreen() {
                 ref={searchRef}
                 placeholder="Un resto, une ville..."
                 fetchDetails={true}
+                keyboardShouldPersistTaps="handled"
                 onPress={(data, details = null) => {
                   if (details) {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -276,7 +277,7 @@ export default function ExploreScreen() {
                         rating: d.rating || 4.5,
                         priceLevel: d.price_level || 2,
                         photoUrl: d.photos?.[0]?.photo_reference
-                          ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${d.photos[0].photo_reference}&key=${API_KEY}`
+                          ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${d.photos[0].photo_reference}&key=${GOOGLE_API_KEY}`
                           : null,
                         lat: lat,
                         lng: lng,
@@ -297,7 +298,7 @@ export default function ExploreScreen() {
                   }
                 }}
                 query={{
-                  key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
+                  key: GOOGLE_API_KEY,
                   language: 'fr',
                   components: 'country:fr',
                   types: 'establishment',
@@ -327,8 +328,8 @@ export default function ExploreScreen() {
                     shadowOffset: { width: 3, height: 3 },
                     shadowOpacity: 0.3,
                     shadowRadius: 0,
-                    elevation: 5,
-                    zIndex: 1000,
+                    elevation: 25,
+                    zIndex: 10000,
                   },
                   row: {
                     paddingVertical: 12,

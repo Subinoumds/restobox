@@ -15,7 +15,7 @@ import { useReviewAction } from '../../hooks/useReviewAction';
 import { useFollows } from '../../hooks/useFollows';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
+const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY || "AIzaSyCpZDenpCAfNSRrN8QT4oDJfoK7-HccPvw";
 
 export default function FeedScreen() {
   const { profile, session, blockedIds } = useAuth();

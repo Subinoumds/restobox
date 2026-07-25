@@ -12,6 +12,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { useAlert } from '../contexts/AlertContext';
 
+const GOOGLE_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY || "AIzaSyCpZDenpCAfNSRrN8QT4oDJfoK7-HccPvw";
+
 export default function LogVisitScreen() {
   const params = useLocalSearchParams();
   const restaurantId = params.restaurantId as string;
@@ -466,8 +468,9 @@ export default function LogVisitScreen() {
             placeholder="Nom du restaurant, ville..."
             onPress={handlePlaceSelect}
             fetchDetails={true}
+            keyboardShouldPersistTaps="handled"
             query={{
-              key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
+              key: GOOGLE_API_KEY,
               language: 'fr',
               types: 'restaurant|cafe|bakery',
               components: 'country:fr',

@@ -317,6 +317,24 @@ export default function ProfileScreen() {
         {/* Section: Mon Compte */}
         <Text style={styles.sectionLabel}>Mon compte</Text>
         <View style={styles.listcard}>
+          <TouchableOpacity 
+            style={styles.listrow} 
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/search');
+            }} 
+            activeOpacity={0.7}
+          >
+            <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.cobalt }]}>
+              <MaterialIcons name="person-search" size={16} color="#FFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Rechercher des amis</Text>
+              <Text style={styles.rowSub}>Trouver et suivre d'autres gourmets</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
+          </TouchableOpacity>
+
           <TouchableOpacity style={styles.listrow} onPress={openEditModal} activeOpacity={0.7}>
             <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.coral }]}>
               <MaterialIcons name="edit" size={16} color="#FFF" />

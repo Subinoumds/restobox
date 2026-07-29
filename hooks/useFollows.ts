@@ -133,6 +133,8 @@ export function useFollows(targetUserId?: string) {
         followMutation.mutate(targetUserId);
       }
     },
+    followMutation,
+    unfollowMutation,
     isLoading: followMutation.isPending || unfollowMutation.isPending
   };
 }

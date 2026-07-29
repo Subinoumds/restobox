@@ -11,6 +11,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { router } from 'expo-router';
 import * as Location from 'expo-location';
+import * as Haptics from 'expo-haptics';
 import { useReviewAction } from '../../hooks/useReviewAction';
 import { useFollows } from '../../hooks/useFollows';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -242,11 +243,22 @@ export default function FeedScreen() {
     >
       {/* Topbar */}
       <View style={styles.topbar}>
+        <View style={{ width: 40 }} />
         <View style={styles.wordmarkContainer}>
           <Text style={styles.wordmarkText}>
             Miam<Text style={{ color: ScrapbookColors.coral }}>boxd</Text>
           </Text>
         </View>
+        <TouchableOpacity 
+          style={styles.searchFriendsBtn}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            router.push('/search');
+          }}
+          activeOpacity={0.8}
+        >
+          <MaterialIcons name="person-search" size={20} color={ScrapbookColors.ink} />
+        </TouchableOpacity>
       </View>
 
       {/* Nearby gems */}
@@ -409,12 +421,28 @@ const styles = StyleSheet.create({
     backgroundColor: ScrapbookColors.kraft,
   },
   topbar: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 24,
     zIndex: 2,
+  },
+  searchFriendsBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 0,
+    elevation: 3,
   },
   wordmarkContainer: {
     position: 'relative',

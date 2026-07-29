@@ -8,12 +8,16 @@ import { supabase } from '../lib/supabase';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useAuth } from '../contexts/AuthContext';
+import { useFollows } from '../hooks/useFollows';
+import * as Haptics from 'expo-haptics';
 
 export default function SearchScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const { user } = useAuth();
+  const { myFollowingIds, followMutation, unfollowMutation } = useFollows();
 
-  const { data: results, isLoading } = useQuery({
+  // Search query for matching profiles
+  const { data: searchResults, isLoading: isSearching } = useQuery({
     queryKey: ['search-users', searchQuery],
     queryFn: async () => {
       if (!searchQuery || searchQuery.length < 2) return [];
@@ -22,40 +26,89 @@ export default function SearchScreen() {
         .select('id, pseudo, avatar_url, main_city')
         .ilike('pseudo', `%${searchQuery}%`)
         .limit(20);
-      
+
       if (error) {
         console.error('Search error:', error);
         return [];
       }
-      return data.filter(p => p.id !== user?.id);
+      return (data || []).filter(p => p.id !== user?.id);
     },
     enabled: searchQuery.length >= 2,
   });
 
-  const renderItem = ({ item }: { item: any }) => (
-    <TouchableOpacity 
-      style={styles.userRow}
-      onPress={() => router.push(`/user/${item.id}`)}
-      activeOpacity={0.8}
-    >
-      <View style={styles.avatarContainer}>
-        {item.avatar_url ? (
-          <Image source={{ uri: item.avatar_url }} style={styles.avatar} contentFit="cover" />
-        ) : (
-          <View style={styles.avatarPlaceholder}>
-            <Text style={styles.avatarInitial}>{item.pseudo.charAt(0).toUpperCase()}</Text>
-          </View>
-        )}
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.pseudo}>{item.pseudo}</Text>
-        {item.main_city ? (
-          <Text style={styles.cityText}>{item.main_city}</Text>
-        ) : null}
-      </View>
-      <MaterialIcons name="chevron-right" size={20} color={ScrapbookColors.ink} />
-    </TouchableOpacity>
-  );
+  // Query for suggested members when search query is empty
+  const { data: suggestedUsers, isLoading: isSuggesting } = useQuery({
+    queryKey: ['suggested-users'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, pseudo, avatar_url, main_city')
+        .order('created_at', { ascending: false })
+        .limit(15);
+
+      if (error) {
+        console.error('Suggested users error:', error);
+        return [];
+      }
+      return (data || []).filter(p => p.id !== user?.id);
+    },
+    enabled: searchQuery.length < 2,
+  });
+
+  const displayData = searchQuery.length >= 2 ? searchResults : suggestedUsers;
+  const isLoading = searchQuery.length >= 2 ? isSearching : isSuggesting;
+
+  const renderItem = ({ item }: { item: any }) => {
+    const isFollowing = myFollowingIds.includes(item.id);
+
+    const handleToggleFollow = (e: any) => {
+      e.stopPropagation();
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      if (isFollowing) {
+        unfollowMutation.mutate(item.id);
+      } else {
+        followMutation.mutate(item.id);
+      }
+    };
+
+    return (
+      <TouchableOpacity 
+        style={styles.userRow}
+        onPress={() => router.push(`/user/${item.id}`)}
+        activeOpacity={0.8}
+      >
+        <View style={styles.avatarContainer}>
+          {item.avatar_url ? (
+            <Image source={{ uri: item.avatar_url }} style={styles.avatar} contentFit="cover" />
+          ) : (
+            <View style={styles.avatarPlaceholder}>
+              <Text style={styles.avatarInitial}>{item.pseudo?.charAt(0).toUpperCase() || '?'}</Text>
+            </View>
+          )}
+        </View>
+
+        <View style={{ flex: 1, paddingRight: 8 }}>
+          <Text style={styles.pseudo}>{item.pseudo}</Text>
+          {item.main_city ? (
+            <View style={styles.cityBadge}>
+              <MaterialIcons name="location-on" size={11} color={ScrapbookColors.ink} style={{ opacity: 0.6 }} />
+              <Text style={styles.cityText}>{item.main_city}</Text>
+            </View>
+          ) : null}
+        </View>
+
+        <TouchableOpacity
+          style={[styles.followBtn, isFollowing && styles.followingBtn]}
+          onPress={handleToggleFollow}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.followBtnText, isFollowing && styles.followingBtnText]}>
+            {isFollowing ? 'Abonné ✓' : 'S\'abonner'}
+          </Text>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -90,11 +143,18 @@ export default function SearchScreen() {
         )}
       </View>
 
+      {searchQuery.length < 2 && (
+        <View style={styles.sectionHeader}>
+          <MaterialIcons name="group-add" size={18} color={ScrapbookColors.coral} />
+          <Text style={styles.sectionTitle}>Membres de la communauté</Text>
+        </View>
+      )}
+
       {isLoading ? (
-        <ActivityIndicator size="large" color={ScrapbookColors.ink} style={{ marginTop: 24 }} />
+        <ActivityIndicator size="large" color={ScrapbookColors.coral} style={{ marginTop: 32 }} />
       ) : (
         <FlatList
-          data={results || []}
+          data={displayData || []}
           renderItem={renderItem}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
@@ -103,10 +163,10 @@ export default function SearchScreen() {
             searchQuery.length >= 2 ? (
               <View style={styles.emptyCard}>
                 <MaterialIcons name="search-off" size={40} color={ScrapbookColors.ink} style={{ opacity: 0.6 }} />
-                <Text style={styles.emptyText}>Aucun utilisateur trouvé pour "{searchQuery}"</Text>
+                <Text style={styles.emptyText}>Aucun gourmand trouvé pour "{searchQuery}"</Text>
               </View>
             ) : (
-              <Text style={styles.hintText}>Tapez au moins 2 caractères pour lancer la recherche.</Text>
+              <Text style={styles.hintText}>Tapez un pseudo pour lancer la recherche.</Text>
             )
           )}
         />
@@ -171,6 +231,19 @@ const styles = StyleSheet.create({
     color: ScrapbookColors.ink,
     height: '100%',
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 20,
+    marginTop: 6,
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontFamily: ScrapbookFonts.caveat,
+    fontSize: 20,
+    color: ScrapbookColors.ink,
+  },
   listContent: {
     paddingHorizontal: 20,
     paddingBottom: 40,
@@ -220,12 +293,42 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: ScrapbookColors.ink,
   },
+  cityBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    marginTop: 2,
+  },
   cityText: {
     fontFamily: ScrapbookFonts.monoBold,
     fontSize: 11,
     color: ScrapbookColors.ink,
     opacity: 0.65,
-    marginTop: 2,
+  },
+  followBtn: {
+    backgroundColor: ScrapbookColors.coral,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 0,
+    elevation: 2,
+  },
+  followingBtn: {
+    backgroundColor: ScrapbookColors.card,
+    borderColor: ScrapbookColors.ink,
+  },
+  followBtnText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 12,
+    color: '#FFF',
+  },
+  followingBtnText: {
+    color: ScrapbookColors.ink,
   },
   hintText: {
     fontFamily: ScrapbookFonts.caveat,
@@ -248,7 +351,7 @@ const styles = StyleSheet.create({
     fontFamily: ScrapbookFonts.bricolageExtraBold,
     fontSize: 15,
     color: ScrapbookColors.ink,
-    marginTop: 8,
+    marginTop: 12,
     textAlign: 'center',
   },
 });

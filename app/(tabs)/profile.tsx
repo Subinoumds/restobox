@@ -138,20 +138,53 @@ export default function ProfileScreen() {
     }
   };
 
-  const changeAvatar = async () => {
+  const promptChangeAvatar = () => {
+    if (!profile) return;
+    Alert.alert(
+      'Photo de profil',
+      'Comment souhaitez-vous ajouter votre photo de profil ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { text: '📸 Appareil photo', onPress: () => changeAvatar('camera') },
+        { text: '🖼️ Choisir dans la galerie', onPress: () => changeAvatar('gallery') },
+      ]
+    );
+  };
+
+  const changeAvatar = async (source: 'camera' | 'gallery') => {
     if (!profile) return;
     try {
-      setIsUploadingAvatar(true);
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.7,
-        base64: true,
-      });
+      let result;
+      if (source === 'camera') {
+        const { status } = await ImagePicker.requestCameraPermissionsAsync();
+        if (status !== 'granted') {
+          showAlert('Permission requise', 'L\'accès à l\'appareil photo est nécessaire.');
+          return;
+        }
+        result = await ImagePicker.launchCameraAsync({
+          allowsEditing: true,
+          aspect: [1, 1],
+          quality: 0.7,
+          base64: true,
+        });
+      } else {
+        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (status !== 'granted') {
+          showAlert('Permission requise', 'L\'accès à la galerie est nécessaire.');
+          return;
+        }
+        result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsEditing: true,
+          aspect: [1, 1],
+          quality: 0.7,
+          base64: true,
+        });
+      }
 
       if (result.canceled || !result.assets?.[0]) return;
 
+      setIsUploadingAvatar(true);
       const asset = result.assets[0];
       const fileExt = asset.uri.split('.').pop() || 'jpg';
       const filePath = `${profile.id}/avatar_${Date.now()}.${fileExt}`;
@@ -237,7 +270,7 @@ export default function ProfileScreen() {
       >
         {/* Avatar Zone */}
         <View style={styles.avatarzone}>
-          <TouchableOpacity onPress={changeAvatar} style={styles.avatarWrap} disabled={isUploadingAvatar} activeOpacity={0.85}>
+          <TouchableOpacity onPress={promptChangeAvatar} style={styles.avatarWrap} disabled={isUploadingAvatar} activeOpacity={0.85}>
             {profile.avatar_url && !avatarError ? (
               <Image
                 source={{ uri: profile.avatar_url }}
@@ -346,7 +379,7 @@ export default function ProfileScreen() {
             <MaterialIcons name="chevron-right" size={18} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.listrow} onPress={changeAvatar} activeOpacity={0.7}>
+          <TouchableOpacity style={styles.listrow} onPress={promptChangeAvatar} activeOpacity={0.7}>
             <View style={[styles.rowIcon, { backgroundColor: ScrapbookColors.teal }]}>
               <MaterialIcons name="photo-camera" size={16} color="#FFF" />
             </View>

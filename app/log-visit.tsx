@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Platform, Modal, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Platform, Modal, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
@@ -45,47 +45,99 @@ export default function LogVisitScreen() {
     }
   }, [restaurantId, restaurantName]);
 
-  const pickReceiptImage = async () => {
+  const pickReceiptImage = () => {
+    Alert.alert(
+      'Ajouter le ticket de caisse',
+      'Comment souhaitez-vous ajouter la photo ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { text: '📸 Appareil photo', onPress: () => takeReceiptPhotoCamera() },
+        { text: '🖼️ Choisir dans la galerie', onPress: () => pickReceiptPhotoGallery() },
+      ]
+    );
+  };
+
+  const takeReceiptPhotoCamera = async () => {
     if (Platform.OS !== 'web') {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        showAlert('Permission requise', 'Nous avons besoin d\'accéder à vos photos pour uploader le ticket.');
+        showAlert('Permission requise', 'Accès à l\'appareil photo refusé.');
         return;
       }
     }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    const result = await ImagePicker.launchCameraAsync({
       quality: 0.8,
     });
-
     if (!result.canceled && result.assets && result.assets.length > 0) {
       setReceiptPhoto(result.assets[0].uri);
     }
   };
 
-  const pickFoodImages = async () => {
+  const pickReceiptPhotoGallery = async () => {
     if (Platform.OS !== 'web') {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        showAlert('Permission requise', 'Nous avons besoin d\'accéder à vos photos.');
+        showAlert('Permission requise', 'Accès à la galerie refusé.');
         return;
       }
     }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets && result.assets.length > 0) {
+      setReceiptPhoto(result.assets[0].uri);
+    }
+  };
 
+  const pickFoodImages = () => {
     const remainingSlots = 5 - foodPhotos.length;
     if (remainingSlots <= 0) {
       showAlert('Limite atteinte', 'Vous pouvez ajouter maximum 5 photos.');
       return;
     }
 
+    Alert.alert(
+      'Ajouter une photo de plat',
+      'Comment souhaitez-vous ajouter votre photo ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { text: '📸 Appareil photo', onPress: () => takeFoodPhotoCamera() },
+        { text: '🖼️ Choisir dans la galerie', onPress: () => pickFoodPhotosGallery(remainingSlots) },
+      ]
+    );
+  };
+
+  const takeFoodPhotoCamera = async () => {
+    if (Platform.OS !== 'web') {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') {
+        showAlert('Permission requise', 'Accès à l\'appareil photo refusé.');
+        return;
+      }
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets && result.assets.length > 0) {
+      setFoodPhotos(prev => [...prev, result.assets[0].uri].slice(0, 5));
+    }
+  };
+
+  const pickFoodPhotosGallery = async (remainingSlots: number) => {
+    if (Platform.OS !== 'web') {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        showAlert('Permission requise', 'Accès à la galerie refusé.');
+        return;
+      }
+    }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,
       selectionLimit: remainingSlots,
       quality: 0.8,
     });
-
     if (!result.canceled && result.assets) {
       const newUris = result.assets.map(a => a.uri);
       setFoodPhotos(prev => [...prev, ...newUris].slice(0, 5));

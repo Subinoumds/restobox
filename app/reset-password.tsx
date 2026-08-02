@@ -28,6 +28,8 @@ export default function ResetPasswordScreen() {
   const { showAlert } = useAlert();
 
   useEffect(() => {
+    let isMounted = true;
+
     const initSessionFromUrl = async () => {
       try {
         setValidatingSession(true);
@@ -35,15 +37,14 @@ export default function ResetPasswordScreen() {
         // 1. Check if session is already active
         const { data: { session: existingSession } } = await supabase.auth.getSession();
         if (existingSession) {
-          setValidatingSession(false);
+          if (isMounted) setValidatingSession(false);
           return;
         }
 
-        // 2. Parse initial URL or params
+        // 2. Get incoming deep link URL
         const initialUrl = await Linking.getInitialURL();
         const urlToParse = initialUrl || '';
 
-        // Check search params or hash params
         const token_hash = (params.token_hash || params.token) as string;
         const type = (params.type as any) || 'recovery';
 
@@ -76,12 +77,22 @@ export default function ResetPasswordScreen() {
       } catch (err: any) {
         console.error('Error establishing reset password session:', err);
       } finally {
-        setValidatingSession(false);
+        if (isMounted) setValidatingSession(false);
       }
     };
 
     initSessionFromUrl();
-  }, [params]);
+
+    // Safety timeout: Never stay stuck loading for more than 2 seconds!
+    const timer = setTimeout(() => {
+      if (isMounted) setValidatingSession(false);
+    }, 2000);
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timer);
+    };
+  }, []);
 
   const handleUpdatePassword = async () => {
     setError(null);

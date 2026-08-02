@@ -29,61 +29,84 @@ export default function ResetPasswordScreen() {
   const [error, setError] = useState<string | null>(null);
   const { showAlert } = useAlert();
 
-  useEffect(() => {
-    let isMounted = true;
+  const establishSession = async () => {
+    try {
+      // 1. Check existing active session
+      const { data: { session: existingSession } } = await supabase.auth.getSession();
+      if (existingSession) return existingSession;
 
-    const initSessionFromUrl = async () => {
-      try {
-        setValidatingSession(true);
+      // 2. Check params from Expo Router useLocalSearchParams()
+      const accessToken = params.access_token as string;
+      const refreshToken = params.refresh_token as string;
+      const code = params.code as string;
+      const tokenHash = (params.token_hash || params.token) as string;
+      const type = (params.type as any) || 'recovery';
 
-        // 1. Check if session is already active
-        const { data: { session: existingSession } } = await supabase.auth.getSession();
-        if (existingSession) {
-          if (isMounted) setValidatingSession(false);
-          return;
-        }
+      if (accessToken && refreshToken) {
+        const { data } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        if (data.session) return data.session;
+      } else if (code) {
+        const { data } = await supabase.auth.exchangeCodeForSession(code);
+        if (data.session) return data.session;
+      } else if (tokenHash) {
+        const { data } = await supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type,
+        });
+        if (data.session) return data.session;
+      }
 
-        // 2. Get incoming deep link URL
-        const initialUrl = await Linking.getInitialURL();
-        const urlToParse = initialUrl || '';
-
-        const token_hash = (params.token_hash || params.token) as string;
-        const type = (params.type as any) || 'recovery';
-
-        if (token_hash) {
-          const { error: otpError } = await supabase.auth.verifyOtp({
-            token_hash,
-            type,
-          });
-          if (otpError) console.error('OTP error:', otpError);
-        }
-
-        // Parse hash/query params from URL
-        const urlParts = urlToParse.split('#');
-        const queryParts = urlToParse.split('?');
+      // 3. Fallback: Check raw Linking URL
+      const initialUrl = await Linking.getInitialURL();
+      if (initialUrl) {
+        const urlParts = initialUrl.split('#');
+        const queryParts = initialUrl.split('?');
         const paramsString = urlParts[1] || queryParts[1] || '';
         const searchParams = new URLSearchParams(paramsString);
 
-        const accessToken = searchParams.get('access_token');
-        const refreshToken = searchParams.get('refresh_token');
-        const code = searchParams.get('code');
+        const urlAccess = searchParams.get('access_token');
+        const urlRefresh = searchParams.get('refresh_token');
+        const urlCode = searchParams.get('code');
+        const urlTokenHash = searchParams.get('token_hash') || searchParams.get('token');
 
-        if (accessToken && refreshToken) {
-          await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
+        if (urlAccess && urlRefresh) {
+          const { data } = await supabase.auth.setSession({
+            access_token: urlAccess,
+            refresh_token: urlRefresh,
           });
-        } else if (code) {
-          await supabase.auth.exchangeCodeForSession(code);
+          if (data.session) return data.session;
+        } else if (urlCode) {
+          const { data } = await supabase.auth.exchangeCodeForSession(urlCode);
+          if (data.session) return data.session;
+        } else if (urlTokenHash) {
+          const { data } = await supabase.auth.verifyOtp({
+            token_hash: urlTokenHash,
+            type: 'recovery',
+          });
+          if (data.session) return data.session;
         }
-      } catch (err: any) {
-        console.error('Error establishing reset password session:', err);
-      } finally {
-        if (isMounted) setValidatingSession(false);
       }
+    } catch (e) {
+      console.error('[ResetPassword] Session establish error:', e);
+    }
+
+    const { data: { session: finalCheck } } = await supabase.auth.getSession();
+    return finalCheck;
+  };
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const initSession = async () => {
+      setValidatingSession(true);
+      await establishSession();
+      if (isMounted) setValidatingSession(false);
     };
 
-    initSessionFromUrl();
+    initSession();
 
     // Safety timeout: Never stay stuck loading for more than 2 seconds!
     const timer = setTimeout(() => {
@@ -94,7 +117,7 @@ export default function ResetPasswordScreen() {
       isMounted = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [params]);
 
   const handleUpdatePassword = async () => {
     setError(null);
@@ -112,11 +135,8 @@ export default function ResetPasswordScreen() {
     setLoading(true);
 
     try {
-      // Re-check session or establish from current state
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        throw new Error('La session a expiré. Veuillez refaire une demande de mot de passe oublié.');
-      }
+      // Ensure session is established before updating password
+      await establishSession();
 
       const { error: updateError } = await supabase.auth.updateUser({
         password: newPassword,

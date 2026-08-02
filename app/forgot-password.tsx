@@ -39,12 +39,9 @@ export default function ForgotPasswordScreen() {
     setLoading(true);
 
     try {
-      const redirectUrl = makeRedirectUri({
-        scheme: 'miamboxd',
-        path: 'reset-password',
-      });
+      const webRedirectUrl = 'https://miamboxd.fr/reset-password.html';
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
-        redirectTo: redirectUrl,
+        redirectTo: webRedirectUrl,
       });
 
       if (resetError) throw resetError;

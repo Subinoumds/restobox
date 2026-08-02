@@ -99,7 +99,6 @@ export default function CompleteProfileScreen() {
           id: userId,
           pseudo: trimmedPseudo,
           main_city: trimmedCity,
-          updated_at: new Date().toISOString(),
         });
 
       if (updateError) throw updateError;

@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, Stack } from 'expo-router';
 import * as Linking from 'expo-linking';
+import { makeRedirectUri } from 'expo-auth-session';
 import { supabase } from '../lib/supabase';
 import { useAlert } from '../contexts/AlertContext';
 import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
@@ -26,6 +27,7 @@ export default function ForgotPasswordScreen() {
   const { showAlert } = useAlert();
 
   const handleResetPassword = async () => {
+    if (loading || sent) return;
     setError(null);
     const trimmedEmail = email.trim();
 
@@ -37,7 +39,10 @@ export default function ForgotPasswordScreen() {
     setLoading(true);
 
     try {
-      const redirectUrl = Linking.createURL('reset-password');
+      const redirectUrl = makeRedirectUri({
+        scheme: 'miamboxd',
+        path: 'reset-password',
+      });
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
         redirectTo: redirectUrl,
       });

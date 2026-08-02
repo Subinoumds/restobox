@@ -18,12 +18,23 @@ export default function RegisterScreen() {
   const [mainCity, setMainCity] = useState('');
   const [isCitySelected, setIsCitySelected] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pseudoError, setPseudoError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
   
-  const { signUp } = useAuth();
+  const { signUp, signInWithGoogle } = useAuth();
   const { showAlert } = useAlert();
+
+  const handleGoogleLogin = async () => {
+    setGoogleLoading(true);
+    setError(null);
+    const { error } = await signInWithGoogle();
+    setGoogleLoading(false);
+    if (error) {
+      setError(error.message || 'Erreur de connexion Google.');
+    }
+  };
 
   const handleRegister = async () => {
     setError(null);
@@ -102,6 +113,29 @@ export default function RegisterScreen() {
                 <Text style={styles.errorText}>{error}</Text>
               </View>
             ) : null}
+
+            {/* Google Sign-In */}
+            <TouchableOpacity 
+              style={styles.googleBtn}
+              onPress={handleGoogleLogin}
+              disabled={googleLoading || loading}
+              activeOpacity={0.85}
+            >
+              {googleLoading ? (
+                <ActivityIndicator size="small" color={ScrapbookColors.ink} />
+              ) : (
+                <View style={styles.googleBtnContent}>
+                  <Text style={{ fontSize: 18, marginRight: 10 }}>🌐</Text>
+                  <Text style={styles.googleBtnText}>Continuer avec Google</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>OU PAR EMAIL</Text>
+              <View style={styles.dividerLine} />
+            </View>
             
             <View style={styles.inputGroup}>
               <Text style={styles.label}>PSEUDO *</Text>
@@ -279,7 +313,48 @@ const styles = StyleSheet.create({
     fontFamily: ScrapbookFonts.bricolageExtraBold,
     fontSize: 22,
     color: ScrapbookColors.ink,
-    marginBottom: 14,
+    marginBottom: 16,
+  },
+  googleBtn: {
+    backgroundColor: '#FFF',
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 0,
+    elevation: 3,
+  },
+  googleBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleBtnText: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 14.5,
+    color: ScrapbookColors.ink,
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1.5,
+    backgroundColor: ScrapbookColors.ink + '20',
+  },
+  dividerText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 10.5,
+    color: ScrapbookColors.ink + '60',
+    paddingHorizontal: 10,
   },
   inputGroup: {
     marginBottom: 14,

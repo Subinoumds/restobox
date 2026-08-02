@@ -68,7 +68,22 @@ export default function ConfirmAccountScreen() {
 
             <TouchableOpacity 
               style={styles.primaryBtn} 
-              onPress={() => router.replace('/(tabs)')}
+              onPress={async () => {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (session?.user) {
+                  const { data: profile } = await supabase
+                    .from('profiles')
+                    .select('pseudo, main_city')
+                    .eq('id', session.user.id)
+                    .maybeSingle();
+
+                  if (!profile?.pseudo || !profile?.main_city) {
+                    router.replace('/complete-profile' as any);
+                    return;
+                  }
+                }
+                router.replace('/(tabs)');
+              }}
               activeOpacity={0.85}
             >
               <Text style={styles.primaryBtnText}>Accéder à mon carnet</Text>

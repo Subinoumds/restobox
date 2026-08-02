@@ -1,15 +1,20 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Session, User } from '@supabase/supabase-js';
+import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../types';
+
+WebBrowser.maybeCompleteAuthSession();
 
 interface AuthContextType {
   session: Session | null;
   user: User | null;
   profile: Profile | null;
   loading: boolean;
-  signUp: (email: string, password: string, pseudo: string, mainCity?: string) => Promise<{ error: any }>;
+  signUp: (email: string, password: string, pseudo: string, mainCity?: string) => Promise<{ data?: any; error: any }>;
   signIn: (email: string, password: string) => Promise<{ error: any }>;
+  signInWithGoogle: () => Promise<{ error: any }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   blockedIds: string[];
@@ -55,13 +60,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const fetchProfile = async (userId: string) => {
     try {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('profiles')
         .select('*')
         .eq('id', userId)
-        .single();
+        .maybeSingle();
 
-      if (error) throw error;
+      if (!data) {
+        // Create profile fallback (e.g. Google OAuth sign in)
+        const currentUser = (await supabase.auth.getUser()).data.user;
+        const userMeta = currentUser?.user_metadata;
+        const defaultPseudo = userMeta?.full_name || userMeta?.name || userMeta?.pseudo || '';
+
+        const { data: newProfile, error: createError } = await supabase
+          .from('profiles')
+          .insert({
+            id: userId,
+            pseudo: defaultPseudo,
+            avatar_url: userMeta?.avatar_url || userMeta?.picture || null,
+            main_city: userMeta?.main_city || null,
+          })
+          .select()
+          .single();
+
+        if (!createError) {
+          data = newProfile;
+        }
+      }
+
       setProfile(data as Profile);
 
       // Fetch blocks
@@ -101,6 +127,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { error };
   };
 
+  const signInWithGoogle = async () => {
+    try {
+      const redirectUrl = Linking.createURL('confirm');
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: redirectUrl,
+          skipBrowserRedirect: true,
+        },
+      });
+
+      if (error) throw error;
+
+      if (data?.url) {
+        const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
+        if (result.type === 'success' && result.url) {
+          const urlParts = result.url.split('#');
+          const paramsString = urlParts[1] || urlParts[0].split('?')[1] || '';
+          const params = new URLSearchParams(paramsString);
+          
+          const accessToken = params.get('access_token');
+          const refreshToken = params.get('refresh_token');
+
+          if (accessToken && refreshToken) {
+            await supabase.auth.setSession({
+              access_token: accessToken,
+              refresh_token: refreshToken,
+            });
+          }
+        }
+      }
+      return { error: null };
+    } catch (err: any) {
+      console.error('Google Sign-In Error:', err);
+      return { error: err };
+    }
+  };
+
   const signOut = async () => {
     await supabase.auth.signOut();
     setProfile(null);
@@ -134,6 +198,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         signUp,
         signIn,
+        signInWithGoogle,
         signOut,
         refreshProfile,
         blockedIds,

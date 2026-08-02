@@ -33,6 +33,22 @@ export default function RegisterScreen() {
     setGoogleLoading(false);
     if (error) {
       setError(error.message || 'Erreur de connexion Google.');
+      return;
+    }
+
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('pseudo, main_city')
+        .eq('id', session.user.id)
+        .maybeSingle();
+
+      if (!profile?.pseudo || !profile?.main_city) {
+        router.replace('/complete-profile' as any);
+      } else {
+        router.replace('/(tabs)');
+      }
     }
   };
 

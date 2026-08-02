@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
+import { makeRedirectUri } from 'expo-auth-session';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../types';
 
@@ -129,7 +130,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = async () => {
     try {
-      const redirectUrl = Linking.createURL('confirm');
+      const redirectUrl = makeRedirectUri({
+        scheme: 'miamboxd',
+        path: 'confirm',
+      });
+      console.log('[Auth] Google OAuth Redirect URL:', redirectUrl);
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -144,17 +149,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
         if (result.type === 'success' && result.url) {
           const urlParts = result.url.split('#');
-          const paramsString = urlParts[1] || urlParts[0].split('?')[1] || '';
+          const queryParts = result.url.split('?');
+          const paramsString = urlParts[1] || queryParts[1] || '';
           const params = new URLSearchParams(paramsString);
           
           const accessToken = params.get('access_token');
           const refreshToken = params.get('refresh_token');
+          const code = params.get('code');
 
           if (accessToken && refreshToken) {
             await supabase.auth.setSession({
               access_token: accessToken,
               refresh_token: refreshToken,
             });
+          } else if (code) {
+            await supabase.auth.exchangeCodeForSession(code);
           }
         }
       }

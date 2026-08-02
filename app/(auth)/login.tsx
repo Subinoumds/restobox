@@ -3,6 +3,7 @@ import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingVi
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, router } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 
@@ -41,6 +42,22 @@ export default function LoginScreen() {
     setGoogleLoading(false);
     if (error) {
       setError(error.message || 'Erreur de connexion Google.');
+      return;
+    }
+
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('pseudo, main_city')
+        .eq('id', session.user.id)
+        .maybeSingle();
+
+      if (!profile?.pseudo || !profile?.main_city) {
+        router.replace('/complete-profile' as any);
+      } else {
+        router.replace('/(tabs)');
+      }
     }
   };
 

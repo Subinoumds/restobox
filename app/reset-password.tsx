@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,18 +11,77 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { supabase } from '../lib/supabase';
 import { useAlert } from '../contexts/AlertContext';
 import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 
 export default function ResetPasswordScreen() {
+  const params = useLocalSearchParams();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [validatingSession, setValidatingSession] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { showAlert } = useAlert();
+
+  useEffect(() => {
+    const initSessionFromUrl = async () => {
+      try {
+        setValidatingSession(true);
+
+        // 1. Check if session is already active
+        const { data: { session: existingSession } } = await supabase.auth.getSession();
+        if (existingSession) {
+          setValidatingSession(false);
+          return;
+        }
+
+        // 2. Parse initial URL or params
+        const initialUrl = await Linking.getInitialURL();
+        const urlToParse = initialUrl || '';
+
+        // Check search params or hash params
+        const token_hash = (params.token_hash || params.token) as string;
+        const type = (params.type as any) || 'recovery';
+
+        if (token_hash) {
+          const { error: otpError } = await supabase.auth.verifyOtp({
+            token_hash,
+            type,
+          });
+          if (otpError) console.error('OTP error:', otpError);
+        }
+
+        // Parse hash/query params from URL
+        const urlParts = urlToParse.split('#');
+        const queryParts = urlToParse.split('?');
+        const paramsString = urlParts[1] || queryParts[1] || '';
+        const searchParams = new URLSearchParams(paramsString);
+
+        const accessToken = searchParams.get('access_token');
+        const refreshToken = searchParams.get('refresh_token');
+        const code = searchParams.get('code');
+
+        if (accessToken && refreshToken) {
+          await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+        } else if (code) {
+          await supabase.auth.exchangeCodeForSession(code);
+        }
+      } catch (err: any) {
+        console.error('Error establishing reset password session:', err);
+      } finally {
+        setValidatingSession(false);
+      }
+    };
+
+    initSessionFromUrl();
+  }, [params]);
 
   const handleUpdatePassword = async () => {
     setError(null);
@@ -40,6 +99,12 @@ export default function ResetPasswordScreen() {
     setLoading(true);
 
     try {
+      // Re-check session or establish from current state
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        throw new Error('La session a expiré. Veuillez refaire une demande de mot de passe oublié.');
+      }
+
       const { error: updateError } = await supabase.auth.updateUser({
         password: newPassword,
       });
@@ -89,6 +154,13 @@ export default function ResetPasswordScreen() {
 
           {/* Form Card */}
           <View style={styles.formCard}>
+            {validatingSession ? (
+              <View style={styles.loadingBox}>
+                <ActivityIndicator size="small" color={ScrapbookColors.coral} />
+                <Text style={styles.loadingText}>Vérification du lien sécurisé...</Text>
+              </View>
+            ) : null}
+
             {error ? (
               <View style={styles.errorBox}>
                 <MaterialIcons name="error-outline" size={18} color={ScrapbookColors.coral} />
@@ -124,9 +196,9 @@ export default function ResetPasswordScreen() {
 
             {/* Submit Button */}
             <TouchableOpacity
-              style={[styles.submitBtn, loading && { opacity: 0.7 }]}
+              style={[styles.submitBtn, (loading || validatingSession) && { opacity: 0.7 }]}
               onPress={handleUpdatePassword}
-              disabled={loading}
+              disabled={loading || validatingSession}
               activeOpacity={0.85}
             >
               {loading ? (
@@ -197,6 +269,20 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 0,
     elevation: 4,
+  },
+  loadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: ScrapbookColors.card,
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 16,
+  },
+  loadingText: {
+    fontFamily: ScrapbookFonts.workSansMedium,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
   },
   errorBox: {
     flexDirection: 'row',

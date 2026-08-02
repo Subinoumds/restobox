@@ -125,7 +125,15 @@ export default function LoginScreen() {
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>MOT DE PASSE</Text>
+              <View style={styles.labelRow}>
+                <Text style={styles.label}>MOT DE PASSE</Text>
+                <TouchableOpacity 
+                  onPress={() => router.push('/forgot-password' as any)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.forgotPasswordText}>Mot de passe oublié ?</Text>
+                </TouchableOpacity>
+              </View>
               <TextInput
                 style={styles.input}
                 placeholder="••••••••"
@@ -271,6 +279,17 @@ const styles = StyleSheet.create({
   },
   inputGroup: {
     marginBottom: 14,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  forgotPasswordText: {
+    fontFamily: ScrapbookFonts.workSansSemiBold,
+    fontSize: 12,
+    color: ScrapbookColors.cobalt,
+    marginBottom: 6,
   },
   label: {
     fontFamily: ScrapbookFonts.monoBold,

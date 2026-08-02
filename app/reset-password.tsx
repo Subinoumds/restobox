@@ -14,12 +14,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../contexts/AuthContext';
 import { useAlert } from '../contexts/AlertContext';
 import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
 
 export default function ResetPasswordScreen() {
   const params = useLocalSearchParams();
+  const { refreshProfile } = useAuth();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -122,16 +124,42 @@ export default function ResetPasswordScreen() {
 
       if (updateError) throw updateError;
 
-      showAlert(
-        'Mot de passe mis à jour ! 🎉',
-        'Votre mot de passe a été modifié avec succès. Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.',
-        [
-          {
-            text: 'Se connecter',
-            onPress: () => router.replace('/(auth)/login'),
-          },
-        ]
-      );
+      await refreshProfile();
+
+      const { data: { session: updatedSession } } = await supabase.auth.getSession();
+      if (updatedSession?.user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('pseudo, main_city')
+          .eq('id', updatedSession.user.id)
+          .maybeSingle();
+
+        if (!profile?.pseudo || !profile?.main_city) {
+          showAlert(
+            'Mot de passe mis à jour ! 🔐',
+            'Votre mot de passe a été modifié. Veuillez compléter votre profil.',
+            [
+              {
+                text: 'Continuer',
+                onPress: () => router.replace('/complete-profile' as any),
+              },
+            ]
+          );
+        } else {
+          showAlert(
+            'Mot de passe mis à jour ! 🎉',
+            'Votre mot de passe a été modifié avec succès. Bienvenue !',
+            [
+              {
+                text: 'Accéder à mon carnet',
+                onPress: () => router.replace('/(tabs)'),
+              },
+            ]
+          );
+        }
+      } else {
+        router.replace('/(tabs)');
+      }
     } catch (err: any) {
       console.error('Update password error:', err);
       setError(err.message || 'Impossible de réinitialiser le mot de passe.');

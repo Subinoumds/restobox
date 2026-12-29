@@ -74,13 +74,17 @@ export default function RootLayout() {
   }, [loaded]);
 
   useEffect(() => {
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      const route = response.notification.request.content.data?.route;
-      if (typeof route === 'string' && route.startsWith('/')) {
-        router.push(route as any);
-      }
-    });
-    return () => subscription.remove();
+    try {
+      const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+        const route = response.notification.request.content.data?.route;
+        if (typeof route === 'string' && route.startsWith('/')) {
+          router.push(route as any);
+        }
+      });
+      return () => subscription.remove();
+    } catch (e) {
+      console.warn('[Notifications] Listener unavailable:', e);
+    }
   }, []);
 
   if (!loaded) {

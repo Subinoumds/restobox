@@ -8,7 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 
 function TabBarIcon(props: {
   name: React.ComponentProps<typeof MaterialIcons>['name'];
-  color: string;
+  color: any;
   focused: boolean;
   label: string;
 }) {

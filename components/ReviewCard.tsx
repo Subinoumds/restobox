@@ -1,12 +1,12 @@
-import React, { useRef, useState } from 'react';
-import { View, Text, StyleSheet, ViewStyle, TouchableOpacity, Modal, SafeAreaView, Share, ActivityIndicator } from 'react-native';
-import { Image } from 'expo-image';
-import * as Haptics from 'expo-haptics';
-import * as Sharing from 'expo-sharing';
-import { captureRef } from 'react-native-view-shot';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSequence, FadeInUp } from 'react-native-reanimated';
-import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
+import * as Sharing from 'expo-sharing';
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, Modal, SafeAreaView, Share, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import Animated, { FadeInUp, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import { captureRef } from 'react-native-view-shot';
+import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { ShareableStoryCard } from './ShareableStoryCard';
 
 export interface ReviewCardProps {
@@ -53,7 +53,7 @@ export function ReviewCard({
   const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
-  const shareCardRef = useRef<View>(null);
+  const shareCardRef = useRef<React.ComponentRef<typeof View>>(null);
 
   const displayUserName = isAnonymous ? 'Anonyme' : userName;
   const displayUserAvatar = isAnonymous ? null : userAvatar;
@@ -148,15 +148,15 @@ export function ReviewCard({
       <Animated.View entering={FadeInUp.duration(500).springify()} style={[styles.feedItem, style]}>
         {/* Header */}
         <View style={styles.feedHeader}>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.avatarContainer}
             activeOpacity={displayOnUserPress ? 0.7 : 1}
             onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
           >
             {displayUserAvatar && !imageError ? (
-              <Image 
-                source={{ uri: displayUserAvatar }} 
-                style={styles.avatarImage} 
+              <Image
+                source={{ uri: displayUserAvatar }}
+                style={styles.avatarImage}
                 transition={200}
                 contentFit="cover"
                 onError={() => setImageError(true)}
@@ -166,7 +166,7 @@ export function ReviewCard({
             )}
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <TouchableOpacity 
+            <TouchableOpacity
               activeOpacity={displayOnUserPress ? 0.7 : 1}
               onPress={displayOnUserPress ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); displayOnUserPress(); } : undefined}
             >
@@ -176,8 +176,8 @@ export function ReviewCard({
           </View>
 
           {onOptionsPress && (
-            <TouchableOpacity 
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOptionsPress(); }} 
+            <TouchableOpacity
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOptionsPress(); }}
               style={{ padding: 4 }}
               hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
             >
@@ -188,8 +188,8 @@ export function ReviewCard({
 
         {/* Content: Photo Polaroid OR Text-Only Card */}
         {photoUrl ? (
-          <TouchableOpacity 
-            activeOpacity={0.95} 
+          <TouchableOpacity
+            activeOpacity={0.95}
             onPress={handlePhotoPress}
             style={[styles.polaroid, { transform: [{ rotate: polaroidRotation }] }]}
           >
@@ -197,9 +197,9 @@ export function ReviewCard({
             <View style={styles.polaroidTape} />
 
             <View style={styles.feedPhoto}>
-              <Image 
-                source={{ uri: photoUrl }} 
-                style={StyleSheet.absoluteFill} 
+              <Image
+                source={{ uri: photoUrl }}
+                style={StyleSheet.absoluteFill}
                 transition={300}
                 contentFit="cover"
               />
@@ -223,12 +223,20 @@ export function ReviewCard({
 
         {/* Restaurant Info Card */}
         <View style={styles.restoContainer}>
-          <View style={styles.restoHeaderTag}>
-            <MaterialIcons name="restaurant" size={13} color={ScrapbookColors.ink} style={{ opacity: 0.7 }} />
-            <Text style={styles.restoTagText}>A MANGÉ CHEZ</Text>
+          <View style={styles.restoHeaderRow}>
+            <View style={styles.restoHeaderTag}>
+              <MaterialIcons name="restaurant" size={13} color={ScrapbookColors.ink} style={{ opacity: 0.7 }} />
+              <Text style={styles.restoTagText}>A MANGÉ CHEZ</Text>
+            </View>
+            {(!status || status === 'valide') && (
+              <View style={styles.verifiedBadge}>
+                <MaterialIcons name="verified" size={12} color={ScrapbookColors.teal} />
+                <Text style={styles.verifiedBadgeText}>Vérifié · Ticket</Text>
+              </View>
+            )}
           </View>
           <View style={styles.restoRow}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.restoBadge}
               activeOpacity={handleRestoClick ? 0.75 : 1}
               onPress={handleRestoClick ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); handleRestoClick(); } : undefined}
@@ -248,16 +256,16 @@ export function ReviewCard({
 
         {/* Interaction Bar */}
         <View style={styles.interactionBar}>
-          <TouchableOpacity 
-            style={styles.likeButton} 
+          <TouchableOpacity
+            style={styles.likeButton}
             onPress={handleLikePress}
             activeOpacity={0.7}
           >
             <Animated.View style={heartStyle}>
-              <MaterialIcons 
-                name={isLikedByMe ? "favorite" : "favorite-border"} 
-                size={26} 
-                color={isLikedByMe ? ScrapbookColors.coral : ScrapbookColors.ink} 
+              <MaterialIcons
+                name={isLikedByMe ? "favorite" : "favorite-border"}
+                size={26}
+                color={isLikedByMe ? ScrapbookColors.coral : ScrapbookColors.ink}
               />
             </Animated.View>
             <Text style={[styles.likeCount, isLikedByMe && { color: ScrapbookColors.coral }]}>
@@ -265,8 +273,8 @@ export function ReviewCard({
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
-            style={styles.shareButton} 
+          <TouchableOpacity
+            style={styles.shareButton}
             onPress={handleShare}
             activeOpacity={0.7}
             disabled={isSharing}
@@ -279,49 +287,49 @@ export function ReviewCard({
           </TouchableOpacity>
         </View>
 
-      {/* Fullscreen Photo Modal */}
-      {photoUrl && (
-        <Modal
-          visible={isPhotoModalVisible}
-          transparent={true}
-          animationType="fade"
-          statusBarTranslucent
-          onRequestClose={() => setIsPhotoModalVisible(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <SafeAreaView style={styles.modalSafeArea}>
-              {/* Modal Top Bar */}
-              <View style={styles.modalHeader}>
-                <TouchableOpacity 
-                  style={styles.closeModalButton} 
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setIsPhotoModalVisible(false);
-                  }}
-                  hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-                >
-                  <MaterialIcons name="close" size={18} color={ScrapbookColors.ink} />
-                  <Text style={styles.closeModalText}>Fermer</Text>
-                </TouchableOpacity>
-              </View>
+        {/* Fullscreen Photo Modal */}
+        {photoUrl && (
+          <Modal
+            visible={isPhotoModalVisible}
+            transparent={true}
+            animationType="fade"
+            statusBarTranslucent
+            onRequestClose={() => setIsPhotoModalVisible(false)}
+          >
+            <View style={styles.modalOverlay}>
+              <SafeAreaView style={styles.modalSafeArea}>
+                {/* Modal Top Bar */}
+                <View style={styles.modalHeader}>
+                  <TouchableOpacity
+                    style={styles.closeModalButton}
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setIsPhotoModalVisible(false);
+                    }}
+                    hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                  >
+                    <MaterialIcons name="close" size={18} color={ScrapbookColors.ink} />
+                    <Text style={styles.closeModalText}>Fermer</Text>
+                  </TouchableOpacity>
+                </View>
 
-              {/* Photo View Container */}
-              <TouchableOpacity 
-                style={styles.modalImageContainer}
-                activeOpacity={1}
-                onPress={() => setIsPhotoModalVisible(false)}
-              >
-                <Image 
-                  source={{ uri: photoUrl }} 
-                  style={styles.fullScreenImage} 
-                  contentFit="contain"
-                />
-              </TouchableOpacity>
-            </SafeAreaView>
-          </View>
-        </Modal>
-      )}
+                {/* Photo View Container */}
+                <TouchableOpacity
+                  style={styles.modalImageContainer}
+                  activeOpacity={1}
+                  onPress={() => setIsPhotoModalVisible(false)}
+                >
+                  <Image
+                    source={{ uri: photoUrl }}
+                    style={styles.fullScreenImage}
+                    contentFit="contain"
+                  />
+                </TouchableOpacity>
+              </SafeAreaView>
+            </View>
+          </Modal>
+        )}
       </Animated.View>
     </>
   );
@@ -444,12 +452,34 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingHorizontal: 2,
   },
+  restoHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    gap: 8,
+  },
   restoHeaderTag: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    marginBottom: 6,
     paddingLeft: 2,
+  },
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#EBF5EC',
+    borderWidth: 1,
+    borderColor: ScrapbookColors.teal,
+    borderRadius: 99,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  verifiedBadgeText: {
+    fontFamily: ScrapbookFonts.workSansSemiBold,
+    fontSize: 10,
+    color: ScrapbookColors.ink,
   },
   restoTagText: {
     fontFamily: ScrapbookFonts.monoBold,

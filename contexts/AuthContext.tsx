@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { makeRedirectUri } from 'expo-auth-session';
 import { supabase } from '../lib/supabase';
+import { registerForPushNotificationsAsync } from '../lib/notifications';
 import type { Profile } from '../types';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -90,6 +91,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       setProfile(data as Profile);
+
+      // Register Expo push token (non-blocking)
+      registerForPushNotificationsAsync(userId).catch(() => {});
 
       // Fetch blocks
       const { data: blocksData } = await supabase

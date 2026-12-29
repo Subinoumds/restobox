@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { Alert } from 'react-native';
+import { notifyUserById } from '../lib/notifications';
 
 export function useFollows(targetUserId?: string) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const queryClient = useQueryClient();
 
   // 1. Fetch current user's following list
@@ -55,6 +56,16 @@ export function useFollows(targetUserId?: string) {
         .from('follows')
         .insert({ follower_id: user.id, following_id: idToFollow });
       if (error) throw error;
+    },
+    onSuccess: (_data, idToFollow) => {
+      const followerPseudo = profile?.pseudo || 'Un foodie';
+      notifyUserById(
+        idToFollow,
+        'Nouvel abonné 👋',
+        `@${followerPseudo} te suit maintenant sur Miamboxd !`,
+        { route: `/user/${user?.id}` },
+        user?.id
+      ).catch(() => {});
     },
     onMutate: async (idToFollow) => {
       await queryClient.cancelQueries({ queryKey: ['my-following', user?.id] });

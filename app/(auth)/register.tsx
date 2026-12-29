@@ -9,7 +9,7 @@ import { useAlert } from '../../contexts/AlertContext';
 import { supabase } from '../../lib/supabase';
 import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
-import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import { PlacesAutocomplete } from '../../components/PlacesAutocomplete';
 
 export default function RegisterScreen() {
   const [email, setEmail] = useState('');
@@ -194,24 +194,20 @@ export default function RegisterScreen() {
 
             <View style={[styles.inputGroup, { zIndex: 1000 }]}>
               <Text style={styles.label}>VILLE PRINCIPALE *</Text>
-              <GooglePlacesAutocomplete
+              <PlacesAutocomplete
                 placeholder="Ex: Paris, Lyon..."
                 onPress={(data) => {
                   setMainCity(data.description);
                   setIsCitySelected(true);
                 }}
+                includedPrimaryTypes={['(cities)']}
+                includedRegionCodes={['fr']}
                 textInputProps={{
                   onChangeText: (text) => {
                     setMainCity(text);
                     setIsCitySelected(false);
                   },
                   placeholderTextColor: ScrapbookColors.ink + '60',
-                }}
-                query={{
-                  key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
-                  language: 'fr',
-                  types: '(cities)',
-                  components: 'country:fr',
                 }}
                 styles={{
                   textInput: [styles.input, { marginBottom: 0 }],
@@ -233,9 +229,6 @@ export default function RegisterScreen() {
                   }
                 }}
                 fetchDetails={false}
-                enablePoweredByContainer={false}
-                keyboardShouldPersistTaps="handled"
-                keepResultsAfterBlur={true}
               />
             </View>
 

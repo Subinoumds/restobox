@@ -12,6 +12,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import * as Haptics from 'expo-haptics';
 import { useAlert } from '../../contexts/AlertContext';
+import { notifyUserById, notifyFollowersOfValidatedVisit } from '../../lib/notifications';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -33,7 +34,7 @@ export default function ModerationScreen() {
         .select(`
           id, rating, review_text, receipt_photo_url, food_photo_url, created_at, status, visibility,
           profile:profiles(id, pseudo, avatar_url),
-          restaurant:restaurants(id, name, city)
+          restaurant:restaurants(id, name, city, google_place_id)
         `)
         .eq('status', 'en_attente')
         .order('created_at', { ascending: true });
@@ -53,8 +54,34 @@ export default function ModerationScreen() {
       if (error) throw error;
     },
     onMutate: (id) => setActionLoadingId(id),
-    onSuccess: () => {
+    onSuccess: (_data, visitId) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const visit = queue?.find((v: any) => v.id === visitId) as any;
+      if (visit) {
+        const author = Array.isArray(visit.profile) ? visit.profile[0] : visit.profile;
+        const resto = Array.isArray(visit.restaurant) ? visit.restaurant[0] : visit.restaurant;
+        if (author?.id && resto?.name) {
+          const cityPart = resto.city ? ` de ${resto.city}` : '';
+          notifyUserById(
+            author.id,
+            'Avis validé ! 🎉',
+            `Ton avis chez ${resto.name} est publié et compte dans le classement${cityPart}.`,
+            { route: `/restaurant/${resto.google_place_id || resto.id}` }
+          ).catch(() => {});
+
+          if (visit.visibility === 'public') {
+            notifyFollowersOfValidatedVisit({
+              authorId: author.id,
+              authorPseudo: author.pseudo || 'Un ami',
+              restaurantName: resto.name,
+              city: resto.city,
+              rating: visit.rating,
+              googlePlaceId: resto.google_place_id,
+              restaurantId: resto.id,
+            }).catch(() => {});
+          }
+        }
+      }
       queryClient.invalidateQueries({ queryKey: ['moderation-queue'] });
     },
     onSettled: () => setActionLoadingId(null),
@@ -70,8 +97,21 @@ export default function ModerationScreen() {
       if (error) throw error;
     },
     onMutate: (vars) => setActionLoadingId(vars.visitId),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      const visit = queue?.find((v: any) => v.id === vars.visitId) as any;
+      if (visit) {
+        const author = Array.isArray(visit.profile) ? visit.profile[0] : visit.profile;
+        const resto = Array.isArray(visit.restaurant) ? visit.restaurant[0] : visit.restaurant;
+        if (author?.id && resto?.name) {
+          notifyUserById(
+            author.id,
+            'Ticket non validé',
+            `Ton ticket chez ${resto.name} n'a pas pu être validé : ${vars.reason}`,
+            { route: '/(tabs)/diary' }
+          ).catch(() => {});
+        }
+      }
       setSelectedId(null);
       setRejectReason('');
       queryClient.invalidateQueries({ queryKey: ['moderation-queue'] });

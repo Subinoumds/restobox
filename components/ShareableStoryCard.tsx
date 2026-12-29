@@ -15,7 +15,7 @@ export interface ShareableStoryCardProps {
   isAnonymous?: boolean;
 }
 
-export const ShareableStoryCard = React.forwardRef<View, ShareableStoryCardProps>(({
+export const ShareableStoryCard = React.forwardRef<React.ComponentRef<typeof View>, ShareableStoryCardProps>(({
   userName,
   userAvatar,
   timeAgo,

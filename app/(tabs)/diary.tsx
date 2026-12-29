@@ -7,6 +7,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAlert } from '../../contexts/AlertContext';
+import { useWatchlist } from '../../contexts/WatchlistContext';
+import { PlacesAutocomplete } from '../../components/PlacesAutocomplete';
+import { RouletteModal } from '../../components/RouletteModal';
+import { getPlacePhotoUrl } from '../../lib/googlePlaces';
 import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { StarRating } from '../../components/ui/StarRating';
@@ -24,8 +28,12 @@ const DashedLine = ({ marginTop = 14 }: { marginTop?: number }) => (
 
 export default function DiaryScreen() {
   const { user, profile } = useAuth();
+  const { items: watchlistItems, removeItem: removeFromWatchlist, toggleSave, isSaved } = useWatchlist();
   const queryClient = useQueryClient();
   const { showAlert } = useAlert();
+  const [activeTab, setActiveTab] = useState<'visits' | 'watchlist'>('visits');
+  const [isAddWatchlistVisible, setIsAddWatchlistVisible] = useState(false);
+  const [showWatchlistRoulette, setShowWatchlistRoulette] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);
   const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
@@ -151,6 +159,140 @@ export default function DiaryScreen() {
           <Text style={styles.wordmark}>Mon <Text style={styles.wordmarkHighlight}>Journal</Text></Text>
         </View>
 
+        {/* Segmented Control: Mes visites / À tester */}
+        <View style={styles.tabsRow}>
+          <TouchableOpacity
+            style={[styles.tabPill, activeTab === 'visits' && styles.tabPillActive]}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setActiveTab('visits');
+            }}
+            activeOpacity={0.85}
+          >
+            <MaterialIcons
+              name="menu-book"
+              size={15}
+              color={activeTab === 'visits' ? '#FFF' : ScrapbookColors.ink}
+            />
+            <Text style={[styles.tabPillText, activeTab === 'visits' && styles.tabPillTextActive]}>
+              Mes visites ({visits?.length || 0})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.tabPill, activeTab === 'watchlist' && styles.tabPillActive]}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setActiveTab('watchlist');
+            }}
+            activeOpacity={0.85}
+          >
+            <MaterialIcons
+              name="bookmark"
+              size={15}
+              color={activeTab === 'watchlist' ? '#FFF' : ScrapbookColors.coral}
+            />
+            <Text style={[styles.tabPillText, activeTab === 'watchlist' && styles.tabPillTextActive]}>
+              À tester ({watchlistItems.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {activeTab === 'watchlist' ? (
+          <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+            {watchlistItems.length === 0 ? (
+              <View style={styles.empty}>
+                <View style={styles.emptyIconWrap}>
+                  <MaterialIcons name="bookmark-border" size={38} color={ScrapbookColors.coral} />
+                </View>
+                <Text style={styles.emptyTitle}>Ta liste « À tester » est vide</Text>
+                <Text style={styles.emptySub}>
+                  Appuie sur le marque-page d'un resto sur le Feed{'\n'}ou la Carte pour le garder pour ton prochain dîner.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.watchlistContainer}>
+                {watchlistItems.length >= 2 && (
+                  <TouchableOpacity
+                    style={styles.rouletteBanner}
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      setShowWatchlistRoulette(true);
+                    }}
+                  >
+                    <MaterialIcons name="casino" size={20} color="#FFF" />
+                    <Text style={styles.rouletteBannerText}>
+                      Tirer un resto au sort dans ma liste 🎲
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                {watchlistItems.map((resto) => (
+                  <TouchableOpacity
+                    key={resto.place_id}
+                    style={styles.watchlistCard}
+                    activeOpacity={0.85}
+                    onPress={() => router.push(`/restaurant/${resto.place_id}`)}
+                  >
+                    {resto.photoUrl ? (
+                      <Image source={{ uri: resto.photoUrl }} style={styles.watchlistThumb} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.watchlistThumb, styles.watchlistThumbPlaceholder]}>
+                        <MaterialIcons name="restaurant" size={24} color={ScrapbookColors.ink} style={{ opacity: 0.4 }} />
+                      </View>
+                    )}
+
+                    <View style={styles.watchlistInfo}>
+                      <Text style={styles.watchlistName} numberOfLines={1}>{resto.name}</Text>
+                      {!!resto.city && (
+                        <Text style={styles.watchlistCity} numberOfLines={1}>{resto.city}</Text>
+                      )}
+                      <View style={styles.watchlistActions}>
+                        {resto.rating ? (
+                          <View style={styles.watchlistRatingPill}>
+                            <Text style={styles.watchlistRatingText}>★ {Number(resto.rating).toFixed(1)}</Text>
+                          </View>
+                        ) : null}
+                        <TouchableOpacity
+                          style={styles.watchlistLogBtn}
+                          onPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            router.push({
+                              pathname: '/log-visit',
+                              params: {
+                                restaurantId: resto.place_id,
+                                restaurantName: resto.name,
+                                googlePlaceId: resto.place_id,
+                                city: resto.city || 'Inconnue',
+                                address: resto.address || '',
+                                photoUrl: resto.photoUrl || '',
+                                priceLevel: String(resto.priceLevel || 2),
+                              },
+                            });
+                          }}
+                        >
+                          <MaterialIcons name="edit-note" size={14} color="#FFF" />
+                          <Text style={styles.watchlistLogBtnText}>Noter</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+
+                    <TouchableOpacity
+                      style={styles.watchlistRemoveBtn}
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        removeFromWatchlist(resto.place_id);
+                      }}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <MaterialIcons name="bookmark" size={20} color={ScrapbookColors.coral} />
+                    </TouchableOpacity>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+          </ScrollView>
+        ) : (
         <SectionList
           sections={sections}
           keyExtractor={(item) => item.id}
@@ -277,10 +419,98 @@ export default function DiaryScreen() {
             );
           }}
         />
+        )}
 
-        <TouchableOpacity style={styles.fab} onPress={() => router.push('/log-visit')}>
-          <MaterialIcons name="add" size={24} color="#FFF" />
+        <TouchableOpacity
+          style={[
+            styles.fab,
+            activeTab === 'watchlist' && { backgroundColor: ScrapbookColors.cobalt },
+          ]}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            if (activeTab === 'watchlist') {
+              setIsAddWatchlistVisible(true);
+            } else {
+              router.push('/log-visit');
+            }
+          }}
+        >
+          <MaterialIcons
+            name={activeTab === 'watchlist' ? 'bookmark-add' : 'add'}
+            size={24}
+            color="#FFF"
+          />
         </TouchableOpacity>
+
+        {/* Add Restaurant to Watchlist Modal */}
+        <Modal
+          visible={isAddWatchlistVisible}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={() => setIsAddWatchlistVisible(false)}
+        >
+          <SafeAreaView style={styles.watchlistModalContainer}>
+            <View style={styles.watchlistModalHeader}>
+              <Text style={styles.watchlistModalTitle}>Ajouter à tester</Text>
+              <TouchableOpacity
+                onPress={() => setIsAddWatchlistVisible(false)}
+                style={styles.watchlistModalCloseBtn}
+              >
+                <MaterialIcons name="close" size={22} color={ScrapbookColors.ink} />
+              </TouchableOpacity>
+            </View>
+            <PlacesAutocomplete
+              placeholder="Rechercher un restaurant..."
+              fetchDetails={true}
+              includedPrimaryTypes={['restaurant', 'cafe', 'bakery']}
+              includedRegionCodes={['fr']}
+              onPress={async (data, details) => {
+                if (!details) return;
+                const city =
+                  details.address_components?.find((c) => c.types.includes('locality'))?.long_name || '';
+                const photoUrl = details.photos?.[0]?.name
+                  ? getPlacePhotoUrl(details.photos[0].name, 400)
+                  : null;
+                if (!isSaved(details.place_id)) {
+                  await toggleSave({
+                    place_id: details.place_id,
+                    name: details.name || data.structured_formatting.main_text,
+                    city,
+                    address: details.formatted_address,
+                    photoUrl,
+                    rating: details.rating,
+                    priceLevel: details.price_level,
+                  });
+                }
+                setIsAddWatchlistVisible(false);
+              }}
+              styles={{
+                container: { flex: 1, padding: 16 },
+                textInputContainer: {
+                  backgroundColor: ScrapbookColors.card,
+                  borderRadius: 14,
+                  borderWidth: 2.5,
+                  borderColor: ScrapbookColors.ink,
+                  paddingHorizontal: 12,
+                  marginBottom: 12,
+                },
+                textInput: {
+                  height: 48,
+                  color: ScrapbookColors.ink,
+                  fontFamily: ScrapbookFonts.workSansMedium,
+                  fontSize: 14,
+                },
+              }}
+            />
+          </SafeAreaView>
+        </Modal>
+
+        <RouletteModal
+          visible={showWatchlistRoulette}
+          onClose={() => setShowWatchlistRoulette(false)}
+          candidates={watchlistItems}
+          title="Parmi tes envies 🎲"
+        />
 
         {/* Fullscreen Photo Gallery Modal */}
         <Modal
@@ -652,5 +882,169 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontFamily: ScrapbookFonts.workSansSemiBold,
     fontSize: 16,
-  }
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    paddingBottom: 8,
+  },
+  tabPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    backgroundColor: ScrapbookColors.card,
+  },
+  tabPillActive: {
+    backgroundColor: ScrapbookColors.ink,
+  },
+  tabPillText: {
+    fontFamily: ScrapbookFonts.bricolage,
+    fontSize: 13,
+    color: ScrapbookColors.ink,
+  },
+  tabPillTextActive: {
+    color: '#FFF',
+  },
+  watchlistContainer: {
+    paddingHorizontal: 20,
+    gap: 14,
+  },
+  rouletteBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: ScrapbookColors.coral,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.9,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  rouletteBannerText: {
+    fontFamily: ScrapbookFonts.bricolage,
+    fontSize: 14,
+    color: '#FFF',
+  },
+  watchlistCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: ScrapbookColors.card,
+    borderRadius: 16,
+    borderWidth: 2.5,
+    borderColor: ScrapbookColors.ink,
+    padding: 10,
+    gap: 12,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.9,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  watchlistThumb: {
+    width: 68,
+    height: 68,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: ScrapbookColors.ink,
+  },
+  watchlistThumbPlaceholder: {
+    backgroundColor: ScrapbookColors.kraft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  watchlistInfo: {
+    flex: 1,
+    gap: 4,
+  },
+  watchlistName: {
+    fontFamily: ScrapbookFonts.bricolage,
+    fontSize: 15,
+    color: ScrapbookColors.ink,
+  },
+  watchlistCity: {
+    fontFamily: ScrapbookFonts.workSans,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
+    opacity: 0.65,
+  },
+  watchlistActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  watchlistRatingPill: {
+    backgroundColor: ScrapbookColors.sunflower,
+    borderWidth: 1.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 99,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  watchlistRatingText: {
+    fontFamily: ScrapbookFonts.monoBold,
+    fontSize: 10,
+    color: ScrapbookColors.ink,
+  },
+  watchlistLogBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: ScrapbookColors.coral,
+    borderWidth: 1.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 99,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  watchlistLogBtnText: {
+    fontFamily: ScrapbookFonts.workSansSemiBold,
+    fontSize: 11,
+    color: '#FFF',
+  },
+  watchlistRemoveBtn: {
+    padding: 6,
+  },
+  watchlistModalContainer: {
+    flex: 1,
+    backgroundColor: ScrapbookColors.kraft,
+  },
+  watchlistModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 2,
+    borderBottomColor: ScrapbookColors.ink,
+  },
+  watchlistModalTitle: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 20,
+    color: ScrapbookColors.ink,
+  },
+  watchlistModalCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ScrapbookColors.card,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

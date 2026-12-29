@@ -8,7 +8,12 @@ import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, LogBox, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { GooglePlacesAutocomplete, GooglePlacesAutocompleteRef } from 'react-native-google-places-autocomplete';
+import { PlacesAutocomplete, PlacesAutocompleteRef } from '../../components/PlacesAutocomplete';
+import { FoodiePassport } from '../../components/FoodiePassport';
+import { TopFourStoryCard, TopFourItem } from '../../components/TopFourStoryCard';
+import { useWatchlist } from '../../contexts/WatchlistContext';
+import { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
 import { Button } from '../../components/ui/Button';
 import { BorderRadius, Colors, Fonts, FontSizes, Shadows, Spacing, ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { useAlert } from '../../contexts/AlertContext';
@@ -38,7 +43,7 @@ export default function ProfileScreen() {
   const [editCity, setEditCity] = useState('');
   const [isCitySelected, setIsCitySelected] = useState(true);
   const [editIsPublic, setEditIsPublic] = useState(true);
-  const cityAutocompleteRef = useRef<GooglePlacesAutocompleteRef>(null);
+  const cityAutocompleteRef = useRef<PlacesAutocompleteRef>(null);
   const [avatarError, setAvatarError] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -46,7 +51,85 @@ export default function ProfileScreen() {
   const [showDeleteModal2, setShowDeleteModal2] = useState(false);
   const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isSharingTopFour, setIsSharingTopFour] = useState(false);
+  const topFourRef = useRef<React.ComponentRef<typeof View>>(null);
+  const { items: watchlistItems } = useWatchlist();
   const { showAlert } = useAlert();
+
+  const { data: passportData } = useQuery({
+    queryKey: ['profile-passport', profile?.id],
+    queryFn: async () => {
+      if (!profile?.id) return { cityStamps: [], topFour: [] as TopFourItem[], totalVisits: 0, fiveStarCount: 0 };
+      const { data: visits } = await supabase
+        .from('visits')
+        .select('id, rating, food_photo_url, restaurant:restaurants(id, name, city, photo_url)')
+        .eq('user_id', profile.id)
+        .eq('status', 'valide')
+        .order('rating', { ascending: false });
+
+      if (!visits || visits.length === 0) {
+        return { cityStamps: [], topFour: [] as TopFourItem[], totalVisits: 0, fiveStarCount: 0 };
+      }
+
+      const cityMap = new Map<string, Set<string>>();
+      const seenTopIds = new Set<string>();
+      const topFour: TopFourItem[] = [];
+      let fiveStarCount = 0;
+
+      for (const v of visits as any[]) {
+        const resto = Array.isArray(v.restaurant) ? v.restaurant[0] : v.restaurant;
+        if (Number(v.rating) >= 5) fiveStarCount += 1;
+        if (resto?.city && resto?.id) {
+          if (!cityMap.has(resto.city)) cityMap.set(resto.city, new Set());
+          cityMap.get(resto.city)!.add(resto.id);
+        }
+        if (resto?.id && !seenTopIds.has(resto.id) && topFour.length < 4) {
+          seenTopIds.add(resto.id);
+          topFour.push({
+            id: v.id,
+            name: resto.name,
+            city: resto.city,
+            rating: Number(v.rating),
+            photoUrl: v.food_photo_url || resto.photo_url || null,
+          });
+        }
+      }
+
+      const cityStamps = Array.from(cityMap.entries())
+        .map(([city, set]) => ({ city, count: set.size }))
+        .sort((a, b) => b.count - a.count);
+
+      return { cityStamps, topFour, totalVisits: visits.length, fiveStarCount };
+    },
+    enabled: !!profile?.id,
+  });
+
+  const handleShareTopFour = async () => {
+    if (!passportData?.topFour?.length) {
+      showAlert('Pas encore de Top 4', 'Ajoute et valide au moins un avis pour générer ta carte Top 4 !');
+      return;
+    }
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      setIsSharingTopFour(true);
+      await new Promise((r) => setTimeout(r, 150));
+      if (topFourRef.current) {
+        const uri = await captureRef(topFourRef, { format: 'png', quality: 1.0 });
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, {
+            mimeType: 'image/png',
+            dialogTitle: 'Partager mon Top 4 Miamboxd',
+            UTI: 'public.png',
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Error sharing Top 4:', err);
+      showAlert('Erreur', 'Impossible de générer la carte Top 4.');
+    } finally {
+      setIsSharingTopFour(false);
+    }
+  };
 
   const { data: stats, isLoading, refetch } = useQuery({
     queryKey: ['user-stats', profile?.id],
@@ -266,7 +349,7 @@ export default function ProfileScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={ScrapbookColors.ink} />}
+        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={() => { refetch(); }} tintColor={ScrapbookColors.ink} />}
       >
         {/* Avatar Zone */}
         <View style={styles.avatarzone}>
@@ -346,6 +429,49 @@ export default function ProfileScreen() {
             <Text style={styles.statLabel}>Note{'\n'}moyenne</Text>
           </View>
         </View>
+
+        {/* Share Top 4 Story CTA */}
+        {(passportData?.topFour?.length || 0) > 0 && (
+          <TouchableOpacity
+            style={styles.topFourBtn}
+            onPress={handleShareTopFour}
+            disabled={isSharingTopFour}
+            activeOpacity={0.85}
+          >
+            {isSharingTopFour ? (
+              <ActivityIndicator size="small" color="#FFF" />
+            ) : (
+              <>
+                <MaterialIcons name="auto-awesome" size={18} color="#FFF" />
+                <Text style={styles.topFourBtnText}>
+                  Partager mon Top {passportData?.topFour.length} en Story
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        )}
+
+        {/* Offscreen Top 4 Story Card for capture */}
+        {passportData?.topFour && passportData.topFour.length > 0 && (
+          <View style={{ position: 'absolute', left: -9999, top: -9999, opacity: 0, pointerEvents: 'none' }}>
+            <TopFourStoryCard
+              ref={topFourRef}
+              pseudo={profile.pseudo}
+              mainCity={profile.main_city}
+              items={passportData.topFour}
+            />
+          </View>
+        )}
+
+        {/* Passeport Foodie & Badges */}
+        <FoodiePassport
+          cityStamps={passportData?.cityStamps || []}
+          totalVisits={passportData?.totalVisits || 0}
+          totalDistinctRestos={stats?.total_distinct_restaurants || 0}
+          avgRating={Number(stats?.avg_rating_given || 0)}
+          fiveStarCount={passportData?.fiveStarCount || 0}
+          watchlistCount={watchlistItems.length}
+        />
 
         {/* Section: Mon Compte */}
         <Text style={styles.sectionLabel}>Mon compte</Text>
@@ -548,13 +674,15 @@ export default function ProfileScreen() {
 
               <View style={[styles.formGroup, { zIndex: 1000 }]}>
                 <Text style={styles.formLabel}>Ville principale</Text>
-                <GooglePlacesAutocomplete
+                <PlacesAutocomplete
                   ref={cityAutocompleteRef}
                   placeholder="Ex: Angers, Paris..."
-                  onPress={(data, details = null) => {
+                  onPress={(data) => {
                     setEditCity(data.description);
                     setIsCitySelected(true);
                   }}
+                  includedPrimaryTypes={['(cities)']}
+                  includedRegionCodes={['fr']}
                   textInputProps={{
                     onChangeText: (text) => {
                       setEditCity(text);
@@ -562,21 +690,12 @@ export default function ProfileScreen() {
                     },
                     placeholderTextColor: ScrapbookColors.ink + '60',
                   }}
-                  query={{
-                    key: process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY,
-                    language: 'fr',
-                    types: '(cities)',
-                    components: 'country:fr',
-                  }}
                   styles={{
                     textInput: [styles.formInput, { marginBottom: 0 }],
                     container: { flex: 0 },
                     listView: { position: 'absolute', top: 52, zIndex: 1000, width: '100%', backgroundColor: ScrapbookColors.card, elevation: 5, borderRadius: 12, borderWidth: 2, borderColor: ScrapbookColors.ink }
                   }}
                   fetchDetails={false}
-                  enablePoweredByContainer={false}
-                  keyboardShouldPersistTaps="handled"
-                  keepResultsAfterBlur={true}
                 />
                 {!isCitySelected && editCity.length > 0 && (
                   <Text style={{ color: ScrapbookColors.coral, fontSize: 12, marginTop: 4, fontFamily: ScrapbookFonts.workSansMedium }}>
@@ -1146,5 +1265,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: Spacing.md,
     width: '100%',
+  },
+  topFourBtn: {
+    marginHorizontal: 20,
+    marginTop: 16,
+    marginBottom: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: ScrapbookColors.coral,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.9,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  topFourBtnText: {
+    fontFamily: ScrapbookFonts.bricolage,
+    fontSize: 14,
+    color: '#FFF',
   },
 });

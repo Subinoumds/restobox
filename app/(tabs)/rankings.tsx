@@ -246,7 +246,7 @@ export default function RankingsScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={ScrapbookColors.ink} />}
+        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={() => { refetch(); }} tintColor={ScrapbookColors.ink} />}
       >
         {isLoading ? (
           <ActivityIndicator size="large" color={ScrapbookColors.ink} style={{ marginTop: 40 }} />

@@ -15,8 +15,8 @@ import * as Haptics from 'expo-haptics';
 import { useReviewAction } from '../../hooks/useReviewAction';
 import { useFollows } from '../../hooks/useFollows';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY || "AIzaSyCpZDenpCAfNSRrN8QT4oDJfoK7-HccPvw";
+import { searchNearbyRestaurants, isFastFoodChain } from '../../lib/googlePlaces';
+import { notifyUserById } from '../../lib/notifications';
 
 export default function FeedScreen() {
   const { profile, session, blockedIds } = useAuth();
@@ -26,6 +26,7 @@ export default function FeedScreen() {
   const insets = useSafeAreaInsets();
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [feedMode, setFeedMode] = useState<'all' | 'following'>('all');
+  const [localGemsOnly, setLocalGemsOnly] = useState(true);
   const listRef = React.useRef<any>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
 
@@ -63,30 +64,14 @@ export default function FeedScreen() {
 
   // Fetch 3 random nearby restaurants automatically on every refresh
   const { data: nearbyRestos, isLoading: loadingNearby } = useQuery({
-    queryKey: ['nearby-restaurants', userLocation?.lat, userLocation?.lng],
+    queryKey: ['nearby-restaurants', userLocation?.lat, userLocation?.lng, localGemsOnly],
     queryFn: async () => {
       let results: any[] = [];
 
-      if (userLocation && API_KEY) {
+      if (userLocation) {
         try {
-          const response = await fetch(
-            `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${userLocation.lat},${userLocation.lng}&radius=20000&type=restaurant&language=fr&key=${API_KEY}`
-          );
-          const data = await response.json();
-          if (data.results && data.results.length > 0) {
-            const EXCLUDED_TYPES = [
-              'lodging',
-              'hotel',
-              'resort',
-              'bed_and_breakfast',
-              'guest_house',
-              'extended_stay',
-              'hostel',
-              'motel',
-              'campground',
-              'rv_park',
-            ];
-
+          const nearbyData = await searchNearbyRestaurants(userLocation.lat, userLocation.lng, 20000, 20);
+          if (nearbyData.length > 0) {
             const EXCLUDED_KEYWORDS = [
               'hotel',
               'hôtel',
@@ -99,33 +84,28 @@ export default function FeedScreen() {
               'auberge',
             ];
 
-            const candidates = data.results.filter((r: any) => {
+            const candidates = nearbyData.filter((r) => {
               const hasRating = r.rating && r.rating >= 3.5;
-              const typesArr = r.types || [];
-              const hasExcludedType = typesArr.some((t: string) => EXCLUDED_TYPES.includes(t.toLowerCase()));
-
               const nameLower = (r.name || '').toLowerCase();
               const hasExcludedKeyword = EXCLUDED_KEYWORDS.some((kw) => nameLower.includes(kw));
-
-              return hasRating && !hasExcludedType && !hasExcludedKeyword;
+              const isChain = localGemsOnly && isFastFoodChain(r.name, r.primaryType);
+              return hasRating && !hasExcludedKeyword && !isChain;
             });
 
-            const sourceList = candidates.length >= 3 ? candidates : data.results.filter((r: any) => {
-              const typesArr = r.types || [];
-              return !typesArr.some((t: string) => EXCLUDED_TYPES.includes(t.toLowerCase()));
-            });
+            const fallbackFiltered = localGemsOnly
+              ? nearbyData.filter((r) => !isFastFoodChain(r.name, r.primaryType))
+              : nearbyData;
+            const sourceList = candidates.length >= 3 ? candidates : (fallbackFiltered.length > 0 ? fallbackFiltered : nearbyData);
 
             // Randomly shuffle to display 3 random restaurants every time!
             const shuffled = [...sourceList].sort(() => Math.random() - 0.5).slice(0, 3);
 
-            results = shuffled.map((r: any) => ({
+            results = shuffled.map((r) => ({
               place_id: r.place_id,
               name: r.name,
               rating: r.rating,
               priceLevel: r.price_level || 2,
-              photoUrl: r.photos?.[0]?.photo_reference
-                ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${r.photos[0].photo_reference}&key=${API_KEY}`
-                : null,
+              photoUrl: r.photoUrl,
             }));
           }
         } catch (e) {
@@ -227,6 +207,17 @@ export default function FeedScreen() {
         await supabase.from('likes').delete().match({ visit_id: visitId, user_id: profile.id });
       } else {
         await supabase.from('likes').insert({ visit_id: visitId, user_id: profile.id });
+        const likedVisit = (activity || []).find((v: any) => v.id === visitId);
+        if (likedVisit && likedVisit.user_id) {
+          const resto = Array.isArray(likedVisit.restaurant) ? likedVisit.restaurant[0] : likedVisit.restaurant;
+          notifyUserById(
+            likedVisit.user_id,
+            'Nouveau like ❤️',
+            `@${profile.pseudo} a aimé ton avis sur ${resto?.name || 'un restaurant'}.`,
+            { route: resto?.google_place_id ? `/restaurant/${resto.google_place_id}` : '/(tabs)/diary' },
+            profile.id
+          ).catch(() => {});
+        }
       }
     } catch (error) {
       console.error('Error toggling like:', error);
@@ -263,9 +254,28 @@ export default function FeedScreen() {
 
       {/* Nearby gems */}
       <View style={styles.section}>
-        <View style={styles.sectionLabelContainer}>
-          <MaterialIcons name="local-fire-department" size={20} color={ScrapbookColors.coral} />
-          <Text style={styles.sectionLabel}>Coups de cœur du coin</Text>
+        <View style={[styles.sectionLabelContainer, { justifyContent: 'space-between' }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <MaterialIcons name="local-fire-department" size={20} color={ScrapbookColors.coral} />
+            <Text style={styles.sectionLabel}>Coups de cœur du coin</Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.localGemsPill, localGemsOnly && styles.localGemsPillActive]}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setLocalGemsOnly((prev) => !prev);
+            }}
+            activeOpacity={0.8}
+          >
+            <MaterialIcons
+              name="auto-awesome"
+              size={13}
+              color={localGemsOnly ? '#FFF' : ScrapbookColors.ink}
+            />
+            <Text style={[styles.localGemsText, localGemsOnly && styles.localGemsTextActive]}>
+              Pépites locales
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {loadingNearby ? (
@@ -279,6 +289,7 @@ export default function FeedScreen() {
             {nearbyRestos.map((resto: any, index: number) => (
               <RestaurantCard
                 key={resto.place_id}
+                placeId={resto.place_id}
                 name={resto.name}
                 rating={resto.rating}
                 priceLevel={resto.priceLevel}
@@ -402,7 +413,7 @@ export default function FeedScreen() {
           refreshControl={
             <RefreshControl 
               refreshing={isRefreshing} 
-              onRefresh={refetch} 
+              onRefresh={() => { refetch(); }} 
               colors={[ScrapbookColors.coral]} 
               tintColor={ScrapbookColors.coral} 
             />
@@ -468,6 +479,28 @@ const styles = StyleSheet.create({
     fontFamily: ScrapbookFonts.caveat,
     fontSize: 22,
     color: ScrapbookColors.ink,
+  },
+  localGemsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 99,
+    borderWidth: 1.5,
+    borderColor: ScrapbookColors.ink,
+    backgroundColor: ScrapbookColors.card,
+  },
+  localGemsPillActive: {
+    backgroundColor: ScrapbookColors.ink,
+  },
+  localGemsText: {
+    fontFamily: ScrapbookFonts.workSansSemiBold,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
+  },
+  localGemsTextActive: {
+    color: '#FFF',
   },
   carousel: {
     paddingHorizontal: 20,

@@ -1,15 +1,15 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, SafeAreaView, FlatList, Platform } from 'react-native';
-import { useLocalSearchParams, router, Stack } from 'expo-router';
-import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ReviewCard } from '../../components/ReviewCard';
 import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { StarRating } from '../../components/ui/StarRating';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '../../lib/supabase';
+import { ScrapbookColors, ScrapbookFonts } from '../../constants/Colors';
 import { useAuth } from '../../contexts/AuthContext';
 import { useReviewAction } from '../../hooks/useReviewAction';
+import { supabase } from '../../lib/supabase';
 
 type SortOption = 'recent' | 'best' | 'worst';
 
@@ -98,7 +98,7 @@ export default function AllReviewsScreen() {
 
   const handleLike = async (visitId: string, isCurrentlyLiked: boolean) => {
     if (!user) return;
-    
+
     // Optimistic update
     queryClient.setQueryData(['all-reviews', googlePlaceId, sortBy, filterVisibility], (oldData: any) => {
       if (!oldData || !oldData.reviews) return oldData;
@@ -106,7 +106,7 @@ export default function AllReviewsScreen() {
         ...oldData,
         reviews: oldData.reviews.map((visit: any) => {
           if (visit.id === visitId) {
-            const newLikes = isCurrentlyLiked 
+            const newLikes = isCurrentlyLiked
               ? visit.likes.filter((l: any) => l.user_id !== user.id)
               : [...(visit.likes || []), { user_id: user.id }];
             return { ...visit, likes: newLikes };
@@ -206,7 +206,7 @@ export default function AllReviewsScreen() {
     const arr: any[] = [];
     if (avg != null) arr.push({ id: 'header_stats', type: 'stats' });
     arr.push({ id: 'header_filters', type: 'filters' });
-    
+
     if (isLoading) {
       arr.push({ id: 'skel_1', type: 'skeleton' }, { id: 'skel_2', type: 'skeleton' }, { id: 'skel_3', type: 'skeleton' });
     } else {
@@ -246,7 +246,7 @@ export default function AllReviewsScreen() {
                 <Text style={styles.emptyText}>Aucun avis trouvé</Text>
                 <Text style={styles.emptySubtext}>Changez vos filtres ou soyez le premier à donner votre avis !</Text>
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item, index }: { item: any; index: number }) => {
             if (item.type === 'stats') return renderStatsCard();

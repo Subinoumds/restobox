@@ -11,28 +11,57 @@ import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { StarRating } from '../../components/ui/StarRating';
 import { Button } from '../../components/ui/Button';
 import { useAuth } from '../../contexts/AuthContext';
+import { useWatchlist } from '../../contexts/WatchlistContext';
 import { useReviewAction } from '../../hooks/useReviewAction';
-
-const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY;
+import { getPlaceDetails, getPlacePhotoUrl, NormalizedPlaceDetails } from '../../lib/googlePlaces';
+import { notifyUserById } from '../../lib/notifications';
 
 export default function RestaurantDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user, blockedIds } = useAuth();
+  const { user, profile, blockedIds } = useAuth();
+  const { isSaved, toggleSave } = useWatchlist();
   const { showOptions } = useReviewAction();
   const queryClient = useQueryClient();
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
 
-  // Fetch restaurant details from Google Places
+  // Fetch restaurant details from Google Places (New), with Supabase fallback
   const { data: place, isLoading: loadingPlace } = useQuery({
     queryKey: ['place-details', id],
-    queryFn: async () => {
-      if (!API_KEY) throw new Error('No Google Places API key');
-      const response = await fetch(
-        `https://maps.googleapis.com/maps/api/place/details/json?place_id=${id}&fields=name,formatted_address,address_components,geometry,rating,user_ratings_total,photos,types,opening_hours,formatted_phone_number,website,price_level&language=fr&key=${API_KEY}`
-      );
-      const data = await response.json();
-      if (data.error_message) throw new Error(data.error_message);
-      return data.result;
+    queryFn: async (): Promise<NormalizedPlaceDetails | null> => {
+      if (!id) return null;
+      try {
+        const googlePlace = await getPlaceDetails(id);
+        if (googlePlace) return googlePlace;
+      } catch (err) {
+        console.warn('[RestaurantDetail] Google Places failed, trying Supabase fallback:', err);
+      }
+
+      // Fallback: look up restaurant in Supabase by google_place_id or uuid
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+      const query = supabase.from('restaurants').select('*');
+      const { data: dbResto } = await (isUuid
+        ? query.eq('id', id)
+        : query.eq('google_place_id', id)
+      ).maybeSingle();
+
+      if (!dbResto) return null;
+
+      return {
+        place_id: dbResto.google_place_id || dbResto.id,
+        name: dbResto.name,
+        formatted_address: dbResto.address || dbResto.city || '',
+        address_components: dbResto.city
+          ? [{ long_name: dbResto.city, short_name: dbResto.city, types: ['locality'] }]
+          : [],
+        geometry: { location: { lat: 0, lng: 0 } },
+        rating: Number(dbResto.average_rating) || undefined,
+        user_ratings_total: dbResto.validated_review_count || 0,
+        photos: dbResto.photo_url
+          ? [{ name: dbResto.photo_url, photo_reference: dbResto.photo_url }]
+          : [],
+        types: dbResto.categories?.length ? dbResto.categories : ['restaurant'],
+        price_level: dbResto.price_level || 2,
+      };
     },
     enabled: !!id,
   });
@@ -103,6 +132,17 @@ export default function RestaurantDetailScreen() {
         await supabase.from('likes').delete().match({ visit_id: visitId, user_id: user.id });
       } else {
         await supabase.from('likes').insert({ visit_id: visitId, user_id: user.id });
+        const likedVisit = communityData?.reviews?.find((v: any) => v.id === visitId);
+        const author = likedVisit ? (Array.isArray(likedVisit.profile) ? likedVisit.profile[0] : likedVisit.profile) : null;
+        if (author?.id) {
+          notifyUserById(
+            author.id,
+            'Nouveau like ❤️',
+            `@${profile?.pseudo || 'Un foodie'} a aimé ton avis sur ${place?.name || 'un restaurant'}.`,
+            { route: `/restaurant/${id}` },
+            user.id
+          ).catch(() => {});
+        }
       }
     } catch (error) {
       console.error('Error toggling like:', error);
@@ -112,7 +152,7 @@ export default function RestaurantDetailScreen() {
 
   // Helpers
   const getPhotoUrl = (photoRef: string, maxWidth = 800) =>
-    `https://maps.googleapis.com/maps/api/place/photo?maxwidth=${maxWidth}&photoreference=${photoRef}&key=${API_KEY}`;
+    getPlacePhotoUrl(photoRef, maxWidth) || '';
 
   const getCategory = (types: string[] | undefined) => {
     if (!types) return 'Restaurant';
@@ -127,9 +167,11 @@ export default function RestaurantDetailScreen() {
   const openMaps = () => {
     if (!place) return;
     const { lat, lng } = place.geometry.location;
+    const hasCoords = lat !== 0 || lng !== 0;
+    const query = encodeURIComponent(`${place.name} ${place.formatted_address || ''}`.trim());
     const url = Platform.select({
-      ios: `maps:0,0?q=${place.name}@${lat},${lng}`,
-      android: `geo:0,0?q=${lat},${lng}(${place.name})`,
+      ios: hasCoords ? `maps:0,0?q=${encodeURIComponent(place.name)}@${lat},${lng}` : `maps:0,0?q=${query}`,
+      android: hasCoords ? `geo:0,0?q=${lat},${lng}(${encodeURIComponent(place.name)})` : `geo:0,0?q=${query}`,
     });
     if (url) Linking.openURL(url);
   };
@@ -171,13 +213,38 @@ export default function RestaurantDetailScreen() {
         <TouchableOpacity style={styles.iconButton} onPress={() => router.back()} activeOpacity={0.8}>
           <MaterialIcons name="arrow-back" size={20} color={ScrapbookColors.ink} />
         </TouchableOpacity>
-        {place.website ? (
-          <TouchableOpacity style={styles.iconButton} onPress={() => Linking.openURL(place.website)} activeOpacity={0.8}>
-            <MaterialIcons name="language" size={20} color={ScrapbookColors.ink} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {place.website && (
+            <TouchableOpacity style={styles.iconButton} onPress={() => place.website && Linking.openURL(place.website)} activeOpacity={0.8}>
+              <MaterialIcons name="language" size={20} color={ScrapbookColors.ink} />
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={[
+              styles.iconButton,
+              isSaved(id) && { backgroundColor: ScrapbookColors.coral, borderColor: ScrapbookColors.ink },
+            ]}
+            onPress={() => {
+              const city = place?.address_components?.find((c: any) => c.types.includes('locality'))?.long_name || '';
+              toggleSave({
+                place_id: id || place.place_id,
+                name: place.name,
+                city,
+                address: place.formatted_address,
+                photoUrl: heroPhoto,
+                rating: place.rating,
+                priceLevel: place.price_level,
+              });
+            }}
+            activeOpacity={0.8}
+          >
+            <MaterialIcons
+              name={isSaved(id) ? 'bookmark' : 'bookmark-border'}
+              size={20}
+              color={isSaved(id) ? '#FFF' : ScrapbookColors.ink}
+            />
           </TouchableOpacity>
-        ) : (
-          <View style={{ width: 38 }} />
-        )}
+        </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} bounces={false} showsVerticalScrollIndicator={false}>

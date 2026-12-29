@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Dimensions, TouchableOpacity, FlatList } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Dimensions, TouchableOpacity, FlatList, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
@@ -11,6 +11,7 @@ import { ReviewCard } from '../../components/ReviewCard';
 import { ReviewSkeleton } from '../../components/ReviewSkeleton';
 import { Button } from '../../components/ui/Button';
 import { useAuth } from '../../contexts/AuthContext';
+import { useWatchlist } from '../../contexts/WatchlistContext';
 import { useReviewAction } from '../../hooks/useReviewAction';
 import { useFollows } from '../../hooks/useFollows';
 
@@ -25,6 +26,7 @@ const GRADES = [
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams();
   const { user, blockedIds } = useAuth();
+  const { items: myWatchlist } = useWatchlist();
   const { showOptions } = useReviewAction();
   const { isFollowing, stats: followStats, toggleFollow, isLoading: isFollowLoading } = useFollows(id as string);
   const queryClient = useQueryClient();
@@ -70,7 +72,7 @@ export default function UserProfileScreen() {
         .from('visits')
         .select(`
           id, rating, review_text, receipt_photo_url, food_photo_url, created_at, status, visibility,
-          restaurant:restaurants(id, name, city),
+          restaurant:restaurants(id, name, city, google_place_id),
           likes(user_id)
         `)
         .eq('user_id', id as string)
@@ -84,6 +86,74 @@ export default function UserProfileScreen() {
     },
     enabled: !!id,
   });
+
+  // Fetch current user's validated visits to compute Taste Compatibility
+  const { data: myVisits } = useQuery({
+    queryKey: ['my-taste-visits', user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const { data } = await supabase
+        .from('visits')
+        .select('restaurant_id, rating')
+        .eq('user_id', user.id)
+        .eq('status', 'valide');
+      return data || [];
+    },
+    enabled: !!user?.id && user?.id !== id,
+  });
+
+  const tasteMatch = React.useMemo(() => {
+    if (!user?.id || user.id === id || !myVisits?.length || !visits?.length) return null;
+    const myRatings = new Map<string, number>();
+    for (const v of myVisits as any[]) {
+      myRatings.set(v.restaurant_id, Number(v.rating));
+    }
+
+    const common: Array<{ id: string; placeId: string; name: string; diff: number }> = [];
+    const seen = new Set<string>();
+    for (const v of visits as any[]) {
+      const resto = Array.isArray(v.restaurant) ? v.restaurant[0] : v.restaurant;
+      if (!resto?.id || seen.has(resto.id)) continue;
+      if (myRatings.has(resto.id)) {
+        seen.add(resto.id);
+        const diff = Math.abs(myRatings.get(resto.id)! - Number(v.rating));
+        common.push({
+          id: resto.id,
+          placeId: resto.google_place_id || resto.id,
+          name: resto.name,
+          diff,
+        });
+      }
+    }
+
+    if (common.length === 0) {
+      return { percent: null, common: [] };
+    }
+    const avgDiff = common.reduce((sum, c) => sum + c.diff, 0) / common.length;
+    const percent = Math.max(35, Math.min(99, Math.round(100 - (avgDiff / 4.5) * 100)));
+    return { percent, common };
+  }, [user?.id, id, myVisits, visits]);
+
+  // Fetch viewed user's watchlist to find shared "À tester" restaurants
+  const { data: friendWatchlist } = useQuery({
+    queryKey: ['user-watchlist', id],
+    queryFn: async () => {
+      if (!id) return [];
+      const { data, error } = await supabase
+        .from('watchlist')
+        .select('place_id, name, city')
+        .eq('user_id', id as string);
+      if (error) return [];
+      return data || [];
+    },
+    enabled: !!id && user?.id !== id,
+  });
+
+  const commonWatchlist = React.useMemo(() => {
+    if (!friendWatchlist?.length || !myWatchlist?.length) return [];
+    const myIds = new Set(myWatchlist.map((w) => w.place_id));
+    return friendWatchlist.filter((w: any) => myIds.has(w.place_id));
+  }, [friendWatchlist, myWatchlist]);
 
   if (loadingProfile || loadingStats) {
     return (
@@ -282,6 +352,78 @@ export default function UserProfileScreen() {
           <Text style={styles.statLabel}>Note{'\n'}moyenne</Text>
         </View>
       </View>
+
+      {/* Taste Compatibility Card */}
+      {tasteMatch && (
+        <View style={styles.tasteCard}>
+          <View style={styles.tasteHeader}>
+            <View style={styles.tasteBadge}>
+              <MaterialIcons name="favorite" size={14} color="#FFF" />
+              <Text style={styles.tastePercent}>
+                {tasteMatch.percent !== null ? `${tasteMatch.percent} %` : '—'}
+              </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.tasteTitle}>
+                {tasteMatch.percent !== null
+                  ? 'de goûts en commun'
+                  : 'Aucun resto en commun'}
+              </Text>
+              <Text style={styles.tasteSub}>
+                {tasteMatch.common.length > 0
+                  ? `${tasteMatch.common.length} resto${tasteMatch.common.length > 1 ? 's' : ''} testé${tasteMatch.common.length > 1 ? 's' : ''} ensemble`
+                  : 'Explore ses pépites ci-dessous !'}
+              </Text>
+            </View>
+          </View>
+          {tasteMatch.common.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.commonRow}>
+              {tasteMatch.common.slice(0, 6).map((r) => (
+                <TouchableOpacity
+                  key={r.id}
+                  style={styles.commonChip}
+                  activeOpacity={0.8}
+                  onPress={() => router.push(`/restaurant/${r.placeId}`)}
+                >
+                  <MaterialIcons name="restaurant" size={12} color={ScrapbookColors.coral} />
+                  <Text style={styles.commonChipText} numberOfLines={1}>{r.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      )}
+
+      {/* Shared "À tester" Watchlist Card */}
+      {commonWatchlist.length > 0 && (
+        <View style={styles.tasteCard}>
+          <View style={styles.tasteHeader}>
+            <View style={[styles.tasteBadge, { backgroundColor: ScrapbookColors.cobalt }]}>
+              <MaterialIcons name="bookmark" size={14} color="#FFF" />
+              <Text style={styles.tastePercent}>{commonWatchlist.length}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.tasteTitle}>À tester ensemble</Text>
+              <Text style={styles.tasteSub}>
+                Vous avez {commonWatchlist.length} envie{commonWatchlist.length > 1 ? 's' : ''} en commun !
+              </Text>
+            </View>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.commonRow}>
+            {commonWatchlist.slice(0, 6).map((r: any) => (
+              <TouchableOpacity
+                key={r.place_id}
+                style={styles.commonChip}
+                activeOpacity={0.8}
+                onPress={() => router.push(`/restaurant/${r.place_id}`)}
+              >
+                <MaterialIcons name="bookmark" size={12} color={ScrapbookColors.cobalt} />
+                <Text style={styles.commonChipText} numberOfLines={1}>{r.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
 
       <Text style={styles.sectionLabel}>Ses avis publics</Text>
     </View>
@@ -628,5 +770,74 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
     lineHeight: 18,
+  },
+  tasteCard: {
+    marginHorizontal: 20,
+    marginTop: 14,
+    marginBottom: 4,
+    backgroundColor: ScrapbookColors.card,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    padding: 14,
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 3, height: 3 },
+    shadowOpacity: 0.85,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  tasteHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  tasteBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: ScrapbookColors.coral,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 99,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  tastePercent: {
+    fontFamily: ScrapbookFonts.bricolageExtraBold,
+    fontSize: 15,
+    color: '#FFF',
+  },
+  tasteTitle: {
+    fontFamily: ScrapbookFonts.bricolage,
+    fontSize: 14,
+    color: ScrapbookColors.ink,
+  },
+  tasteSub: {
+    fontFamily: ScrapbookFonts.workSans,
+    fontSize: 12,
+    color: ScrapbookColors.ink,
+    opacity: 0.65,
+    marginTop: 1,
+  },
+  commonRow: {
+    marginTop: 10,
+    gap: 8,
+  },
+  commonChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: ScrapbookColors.kraft,
+    borderWidth: 1.5,
+    borderColor: ScrapbookColors.ink,
+    borderRadius: 99,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    maxWidth: 160,
+  },
+  commonChipText: {
+    fontFamily: ScrapbookFonts.workSansSemiBold,
+    fontSize: 11,
+    color: ScrapbookColors.ink,
   },
 });

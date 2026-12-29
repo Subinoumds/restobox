@@ -17,10 +17,8 @@ import { useAlert } from '../contexts/AlertContext';
 import { supabase } from '../lib/supabase';
 import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { MaterialIcons } from '@expo/vector-icons';
-import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import { PlacesAutocomplete } from '../components/PlacesAutocomplete';
 import * as Location from 'expo-location';
-
-const GOOGLE_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY || 'AIzaSyCp14n1a141-fallback-key';
 
 export default function CompleteProfileScreen() {
   const { user, profile, refreshProfile } = useAuth();
@@ -175,17 +173,13 @@ export default function CompleteProfileScreen() {
                 </TouchableOpacity>
               </View>
 
-              <GooglePlacesAutocomplete
+              <PlacesAutocomplete
                 placeholder="Rechercher une ville (ex: Paris, Lyon...)"
                 onPress={(data) => {
                   const cityName = data.structured_formatting?.main_text || data.description.split(',')[0];
                   setMainCity(cityName);
                 }}
-                query={{
-                  key: GOOGLE_API_KEY,
-                  language: 'fr',
-                  types: '(cities)',
-                }}
+                includedPrimaryTypes={['(cities)']}
                 textInputProps={{
                   value: mainCity,
                   onChangeText: (text) => {
@@ -199,8 +193,6 @@ export default function CompleteProfileScreen() {
                   listView: styles.autocompleteListView,
                   row: styles.autocompleteRow,
                 }}
-                enablePoweredByContainer={false}
-                keyboardShouldPersistTaps="handled"
               />
             </View>
 

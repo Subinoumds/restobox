@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Platform, Modal, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
-import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import { PlacesAutocomplete } from '../components/PlacesAutocomplete';
+import { getPlacePhotoUrl } from '../lib/googlePlaces';
 import { router, useLocalSearchParams, Stack } from 'expo-router';
 import { ScrapbookColors, ScrapbookFonts } from '../constants/Colors';
 import { StarRating } from '../components/ui/StarRating';
@@ -11,8 +12,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { useAlert } from '../contexts/AlertContext';
-
-const GOOGLE_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY || "AIzaSyCpZDenpCAfNSRrN8QT4oDJfoK7-HccPvw";
+import { useWatchlist } from '../contexts/WatchlistContext';
+import { scanReceiptBase64, isReceiptScannerEnabled } from '../lib/receiptScanner';
 
 export default function LogVisitScreen() {
   const params = useLocalSearchParams();
@@ -26,6 +27,7 @@ export default function LogVisitScreen() {
 
   const { profile, user } = useAuth();
   const { showAlert } = useAlert();
+  const { removeItem: removeFromWatchlist } = useWatchlist();
   
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
@@ -37,6 +39,28 @@ export default function LogVisitScreen() {
 
   const [selectedRestaurant, setSelectedRestaurant] = useState<{ id: string, name: string } | null>(null);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
+  const [isScanningReceipt, setIsScanningReceipt] = useState(false);
+  const [scanFeedback, setScanFeedback] = useState<string | null>(null);
+
+  const tryAutoScanReceipt = async (base64?: string | null) => {
+    if (!base64 || selectedRestaurant || !isReceiptScannerEnabled()) return;
+    setIsScanningReceipt(true);
+    setScanFeedback(null);
+    try {
+      const scanned = await scanReceiptBase64(base64);
+      if (scanned?.matchedPlace) {
+        await handlePlaceSelect(
+          { place_id: scanned.matchedPlace.place_id, description: scanned.matchedPlace.name },
+          scanned.matchedPlace
+        );
+        setScanFeedback(`✨ Ticket lu : ${scanned.matchedPlace.name} détecté !`);
+      } else if (scanned?.restaurantName) {
+        setScanFeedback(`✨ Ticket lu : « ${scanned.restaurantName} » — sélectionne-le ci-dessus.`);
+      }
+    } finally {
+      setIsScanningReceipt(false);
+    }
+  };
 
   // Pre-fill from params if navigating from a restaurant page
   useEffect(() => {
@@ -67,9 +91,11 @@ export default function LogVisitScreen() {
     }
     const result = await ImagePicker.launchCameraAsync({
       quality: 0.8,
+      base64: isReceiptScannerEnabled(),
     });
     if (!result.canceled && result.assets && result.assets.length > 0) {
       setReceiptPhoto(result.assets[0].uri);
+      tryAutoScanReceipt(result.assets[0].base64);
     }
   };
 
@@ -84,9 +110,11 @@ export default function LogVisitScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.8,
+      base64: isReceiptScannerEnabled(),
     });
     if (!result.canceled && result.assets && result.assets.length > 0) {
       setReceiptPhoto(result.assets[0].uri);
+      tryAutoScanReceipt(result.assets[0].base64);
     }
   };
 
@@ -212,7 +240,7 @@ export default function LogVisitScreen() {
       } else {
         let photoUrl = null;
         if (details.photos && details.photos.length > 0) {
-          photoUrl = `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${details.photos[0].photo_reference}&key=${process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY}`;
+          photoUrl = getPlacePhotoUrl(details.photos[0].name || details.photos[0].photo_reference, 400);
         }
 
         const { data: newResto, error } = await supabase.from('restaurants').insert({
@@ -303,7 +331,11 @@ export default function LogVisitScreen() {
       });
       
       if (visitError) throw visitError;
-      
+
+      // Auto-remove from "À tester" watchlist once visited
+      await removeFromWatchlist(googlePlaceId || selectedRestaurant.id);
+      await removeFromWatchlist(finalRestoId);
+
       showAlert(
         'Visite enregistrée !', 
         'Votre visite a été soumise avec succès. Elle apparaîtra dans les classements dès sa validation par un modérateur.',
@@ -344,6 +376,19 @@ export default function LogVisitScreen() {
             </Text>
             <MaterialIcons name="search" size={20} color={ScrapbookColors.ink} />
           </TouchableOpacity>
+          {isScanningReceipt && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}>
+              <ActivityIndicator size="small" color={ScrapbookColors.cobalt} />
+              <Text style={{ fontFamily: ScrapbookFonts.workSansMedium, fontSize: 12, color: ScrapbookColors.ink }}>
+                ✨ Analyse intelligente du ticket en cours...
+              </Text>
+            </View>
+          )}
+          {!!scanFeedback && !isScanningReceipt && (
+            <Text style={{ fontFamily: ScrapbookFonts.workSansSemiBold, fontSize: 12, color: ScrapbookColors.teal, marginTop: 8 }}>
+              {scanFeedback}
+            </Text>
+          )}
         </View>
 
         {/* Rating */}
@@ -516,17 +561,12 @@ export default function LogVisitScreen() {
               <MaterialIcons name="close" size={24} color={ScrapbookColors.ink} />
             </TouchableOpacity>
           </View>
-          <GooglePlacesAutocomplete
+          <PlacesAutocomplete
             placeholder="Nom du restaurant, ville..."
             onPress={handlePlaceSelect}
             fetchDetails={true}
-            keyboardShouldPersistTaps="handled"
-            query={{
-              key: GOOGLE_API_KEY,
-              language: 'fr',
-              types: 'restaurant|cafe|bakery',
-              components: 'country:fr',
-            }}
+            includedPrimaryTypes={['restaurant', 'cafe', 'bakery']}
+            includedRegionCodes={['fr']}
             textInputProps={{
               placeholderTextColor: ScrapbookColors.ink + '60',
               style: { color: ScrapbookColors.ink, flex: 1, fontFamily: ScrapbookFonts.workSansMedium, fontSize: 14 }

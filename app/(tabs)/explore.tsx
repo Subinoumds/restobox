@@ -8,12 +8,12 @@ import { router } from 'expo-router';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../contexts/AuthContext';
-import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import { PlacesAutocomplete, PlacesAutocompleteRef } from '../../components/PlacesAutocomplete';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { RestaurantCard } from '../../components/RestaurantCard';
-
-const GOOGLE_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY || "AIzaSyCpZDenpCAfNSRrN8QT4oDJfoK7-HccPvw";
+import { RouletteModal } from '../../components/RouletteModal';
+import { searchNearbyRestaurants, getPlacePhotoUrl, isFastFoodChain } from '../../lib/googlePlaces';
 
 const INITIAL_REGION = {
   latitude: 48.8566,
@@ -33,15 +33,17 @@ const CHIPS = [
 export default function ExploreScreen() {
   const { profile } = useAuth();
   const mapRef = useRef<MapView>(null);
-  const searchRef = useRef<any>(null);
-  const sheetScrollRef = useRef<ScrollView>(null);
+  const searchRef = useRef<PlacesAutocompleteRef>(null);
+  const sheetScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const isMarkerPress = useRef(false);
   const [mapRegion, setMapRegion] = useState<Region>(INITIAL_REGION);
   const [isLocating, setIsLocating] = useState(true);
   const [activeChip, setActiveChip] = useState('around');
+  const [localGemsOnly, setLocalGemsOnly] = useState(true);
   const [searchText, setSearchText] = useState('');
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   const [searchedResto, setSearchedResto] = useState<any | null>(null);
+  const [showRoulette, setShowRoulette] = useState(false);
 
   // Initialize Location
   useEffect(() => {
@@ -81,26 +83,8 @@ export default function ExploreScreen() {
   const { data: nearbyRestos, isLoading: loadingNearby } = useQuery({
     queryKey: ['explore-nearby', mapRegion.latitude, mapRegion.longitude],
     queryFn: async () => {
-      if (!GOOGLE_API_KEY) return [];
-      // Delay fetching slightly if moving rapidly
-      const response = await fetch(
-        `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${mapRegion.latitude},${mapRegion.longitude}&radius=3000&type=restaurant&rankby=prominence&language=fr&key=${GOOGLE_API_KEY}`
-      );
-      const data = await response.json();
-      if (!data.results) return [];
-
-      const EXCLUDED_TYPES = [
-        'lodging',
-        'hotel',
-        'resort',
-        'bed_and_breakfast',
-        'guest_house',
-        'extended_stay',
-        'hostel',
-        'motel',
-        'campground',
-        'rv_park',
-      ];
+      const places = await searchNearbyRestaurants(mapRegion.latitude, mapRegion.longitude, 3000, 20);
+      if (!places.length) return [];
 
       const EXCLUDED_KEYWORDS = [
         'hotel',
@@ -114,30 +98,25 @@ export default function ExploreScreen() {
         'auberge',
       ];
 
-      let sorted = data.results
-        .filter((r: any) => {
+      const sorted = places
+        .filter((r) => {
           const hasRating = r.rating && r.user_ratings_total >= 5;
-          const typesArr = r.types || [];
-          const hasExcludedType = typesArr.some((t: string) => EXCLUDED_TYPES.includes(t.toLowerCase()));
-
           const nameLower = (r.name || '').toLowerCase();
           const hasExcludedKeyword = EXCLUDED_KEYWORDS.some((kw) => nameLower.includes(kw));
-
-          return hasRating && !hasExcludedType && !hasExcludedKeyword;
+          return hasRating && !hasExcludedKeyword;
         })
-        .sort((a: any, b: any) => b.rating - a.rating)
+        .sort((a, b) => b.rating - a.rating)
         .slice(0, 15); // Show up to 15 nearby places
 
-      return sorted.map((r: any) => ({
+      return sorted.map((r) => ({
         place_id: r.place_id,
         name: r.name,
+        primaryType: r.primaryType,
         rating: r.rating,
         priceLevel: r.price_level || 2,
-        photoUrl: r.photos?.[0]?.photo_reference
-          ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${r.photos[0].photo_reference}&key=${GOOGLE_API_KEY}`
-          : null,
-        lat: r.geometry.location.lat,
-        lng: r.geometry.location.lng,
+        photoUrl: r.photoUrl,
+        lat: r.lat,
+        lng: r.lng,
       }));
     },
     enabled: !isLocating,
@@ -181,6 +160,13 @@ export default function ExploreScreen() {
   }
 
   let displayedRestos = baseRestos;
+  if (localGemsOnly) {
+    displayedRestos = displayedRestos.filter(
+      (r: any) =>
+        (searchedResto && r.place_id === searchedResto.place_id) ||
+        !isFastFoodChain(r.name, r.primaryType)
+    );
+  }
   if (activeChip === 'rating') {
     displayedRestos = displayedRestos.filter((r: any) => r.rating >= 4.0);
   } else if (activeChip === 'price1') {
@@ -255,12 +241,12 @@ export default function ExploreScreen() {
           <View style={styles.searchbar}>
             <MaterialIcons name="search" size={20} color={ScrapbookColors.ink} />
             <View style={{ flex: 1, zIndex: 999 }}>
-              <GooglePlacesAutocomplete
+              <PlacesAutocomplete
                 ref={searchRef}
                 placeholder="Un resto, une ville..."
                 fetchDetails={true}
-                keyboardShouldPersistTaps="handled"
-                onPress={(data, details = null) => {
+                includedRegionCodes={['fr']}
+                onPress={(data, details) => {
                   if (details) {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                     const name = details.name || data.description;
@@ -270,14 +256,38 @@ export default function ExploreScreen() {
                     const lng = details.geometry?.location?.lng;
 
                     if (lat && lng) {
-                      const d = details as any;
+                      const types = details.types || [];
+                      const isFoodPlace = types.some((t) =>
+                        t.includes('restaurant') ||
+                        ['cafe', 'bakery', 'bar', 'meal_takeaway', 'meal_delivery', 'food', 'bistro', 'dessert_shop', 'ice_cream_shop', 'sandwich_shop', 'coffee_shop'].includes(t)
+                      );
+                      const isGeoArea =
+                        !isFoodPlace &&
+                        types.some((t) =>
+                          ['locality', 'administrative_area_level_1', 'administrative_area_level_2', 'postal_code', 'country', 'sublocality'].includes(t)
+                        );
+
+                      if (isGeoArea) {
+                        setSearchedResto(null);
+                        setSelectedPlaceId(null);
+                        const region = {
+                          latitude: lat,
+                          longitude: lng,
+                          latitudeDelta: 0.05,
+                          longitudeDelta: 0.05,
+                        };
+                        setMapRegion(region);
+                        mapRef.current?.animateToRegion(region, 500);
+                        return;
+                      }
+
                       const newResto = {
                         place_id: details.place_id,
                         name: name,
-                        rating: d.rating || 4.5,
-                        priceLevel: d.price_level || 2,
-                        photoUrl: d.photos?.[0]?.photo_reference
-                          ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${d.photos[0].photo_reference}&key=${GOOGLE_API_KEY}`
+                        rating: details.rating || 4.5,
+                        priceLevel: details.price_level || 2,
+                        photoUrl: details.photos?.[0]?.name
+                          ? getPlacePhotoUrl(details.photos[0].name, 400)
                           : null,
                         lat: lat,
                         lng: lng,
@@ -296,12 +306,6 @@ export default function ExploreScreen() {
                       mapRef.current?.animateToRegion(region, 500);
                     }
                   }
-                }}
-                query={{
-                  key: GOOGLE_API_KEY,
-                  language: 'fr',
-                  components: 'country:fr',
-                  types: 'establishment',
                 }}
                 styles={{
                   container: { flex: 1 },
@@ -341,17 +345,11 @@ export default function ExploreScreen() {
                     fontSize: 14,
                     color: ScrapbookColors.ink,
                   },
-                  separator: {
-                    backgroundColor: ScrapbookColors.ink,
-                    opacity: 0.1,
-                    height: 1,
-                  },
                 }}
                 textInputProps={{
                   placeholderTextColor: 'rgba(36,28,20,0.5)',
                   onChangeText: (text: string) => setSearchText(text),
                 }}
-                enablePoweredByContainer={false}
               />
             </View>
             {searchText.length > 0 && (
@@ -376,6 +374,21 @@ export default function ExploreScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.chips}
           >
+            <TouchableOpacity
+              style={[
+                styles.chip,
+                localGemsOnly && { backgroundColor: ScrapbookColors.ink },
+              ]}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setLocalGemsOnly((prev) => !prev);
+                setSelectedPlaceId(null);
+              }}
+            >
+              <Text style={[styles.chipText, localGemsOnly && { color: '#FFF' }]}>
+                ✨ Pépites locales
+              </Text>
+            </TouchableOpacity>
             {CHIPS.map(chip => (
               <TouchableOpacity 
                 key={chip.id}
@@ -393,10 +406,31 @@ export default function ExploreScreen() {
         </View>
       </SafeAreaView>
 
+      {/* Roulette button — next to compass */}
+      {displayedRestos.length >= 2 && (
+        <TouchableOpacity
+          style={styles.rouletteFab}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            setShowRoulette(true);
+          }}
+          activeOpacity={0.85}
+        >
+          <MaterialIcons name="casino" size={20} color="#FFF" />
+        </TouchableOpacity>
+      )}
+
       {/* Recenter button — above the bottom sheet */}
       <TouchableOpacity style={styles.compass} onPress={recenterOnUser}>
         <MaterialIcons name="my-location" size={20} color={ScrapbookColors.ink} />
       </TouchableOpacity>
+
+      <RouletteModal
+        visible={showRoulette}
+        onClose={() => setShowRoulette(false)}
+        candidates={displayedRestos}
+        title="On mange où ce soir ? 🎲"
+      />
 
       {/* Bottom Sheet */}
       <View style={styles.sheet}>
@@ -415,6 +449,7 @@ export default function ExploreScreen() {
           {sheetRestos.map((resto: any, index: number) => (
             <RestaurantCard
               key={resto.place_id}
+              placeId={resto.place_id}
               name={resto.name}
               rating={resto.rating}
               priceLevel={resto.priceLevel}
@@ -534,6 +569,25 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 5,
+  },
+  rouletteFab: {
+    position: 'absolute',
+    bottom: 390,
+    right: 68,
+    zIndex: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: ScrapbookColors.coral,
+    borderWidth: 2,
+    borderColor: ScrapbookColors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: ScrapbookColors.ink,
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 0,
+    elevation: 6,
   },
   // Custom Map Markers
   pin: {

@@ -11,11 +11,14 @@ import { BricolageGrotesque_500Medium, BricolageGrotesque_700Bold, BricolageGrot
 import { Caveat_600SemiBold, Caveat_700Bold } from '@expo-google-fonts/caveat';
 import { WorkSans_400Regular, WorkSans_500Medium, WorkSans_600SemiBold, WorkSans_700Bold } from '@expo-google-fonts/work-sans';
 import { IBMPlexMono_600SemiBold, IBMPlexMono_700Bold } from '@expo-google-fonts/ibm-plex-mono';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
 import { AuthProvider } from '../contexts/AuthContext';
 import { AlertProvider } from '../contexts/AlertContext';
+import { WatchlistProvider } from '../contexts/WatchlistContext';
+import { OnboardingModal } from '../components/OnboardingModal';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Colors } from '../constants/Colors';
@@ -70,6 +73,16 @@ export default function RootLayout() {
     }
   }, [loaded]);
 
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const route = response.notification.request.content.data?.route;
+      if (typeof route === 'string' && route.startsWith('/')) {
+        router.push(route as any);
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
   if (!loaded) {
     return <View style={{ flex: 1, backgroundColor: Colors.surfaceCream }} />;
   }
@@ -82,8 +95,10 @@ function RootLayoutNav() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <AlertProvider>
-            <Stack
+          <WatchlistProvider>
+            <AlertProvider>
+              <OnboardingModal />
+              <Stack
               screenOptions={{
                 headerStyle: { backgroundColor: Colors.surfaceCream },
                 headerTintColor: Colors.primary,
@@ -128,8 +143,9 @@ function RootLayoutNav() {
                   headerShown: true,
                 }} 
               />
-            </Stack>
-          </AlertProvider>
+              </Stack>
+            </AlertProvider>
+          </WatchlistProvider>
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

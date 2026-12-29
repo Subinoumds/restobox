@@ -10,9 +10,6 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.miamboxd.app",
-      "config": {
-        "googleMapsApiKey": "AIzaSyAR-pUZ0jpGGyTvkb-X_SFq7F4npp2jMuQ"
-      },
       "infoPlist": {
         "NSCameraUsageDescription": "Miamboxd nécessite l'accès à l'appareil photo pour vous permettre de photographier vos tickets de caisse et vos plats.",
         "NSPhotoLibraryUsageDescription": "Miamboxd nécessite l'accès à votre galerie pour ajouter des photos à vos avis.",
